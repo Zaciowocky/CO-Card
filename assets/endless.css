@@ -1,0 +1,227 @@
+/* 无尽模式对局界面 + Card Mode（小丑牌风格）。
+   普通模式：沿用全站的简洁配色；body.bal（左下角 Card Mode 打开）时整站换成牌桌风格。 */
+@font-face{font-family:"PixelNum";src:url(fonts/jersey-10-latin-400-normal.woff2) format("woff2");font-display:swap}
+
+/* ======================= 对局界面（两种模式共用，颜色走变量） */
+.bt-grid{--btp:var(--panel);--btb:var(--line);--bti:var(--panel-2);--btt:var(--text);--btm:var(--muted);--bts:var(--shadow);
+  --chips:#1d8fe6;--mult:#ec5a4f;--gold:#d99a1e;
+  display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;align-items:start}
+.bt-side{display:flex;flex-direction:column;gap:12px;position:sticky;top:12px;min-width:0}
+.bt-main{min-width:0}
+.bt-side>div,.bt-main{background:var(--btp);border:1px solid var(--btb);border-radius:14px;box-shadow:var(--bts);padding:12px 14px}
+.lbl{font-size:12px;color:var(--btm);letter-spacing:.04em}
+.faint-w{font-size:11.5px;color:var(--btm);margin-top:8px;line-height:1.5}
+.px{font-family:"PixelNum",var(--mono);font-weight:400;letter-spacing:.03em}
+.bt-blind{display:flex!important;gap:12px;align-items:center;background:color-mix(in srgb,var(--bc) 78%,#1b2a2e)!important;border-color:transparent!important}
+.bt-blind .chip-disc{width:54px;height:54px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:900;font-size:22px;color:#fff;position:relative;
+  background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--bc) 60%,#fff),var(--bc) 60%);box-shadow:0 3px 0 rgba(0,0,0,.3);text-shadow:0 2px 0 rgba(0,0,0,.3)}
+.bt-blind .chip-disc::before{content:"";position:absolute;inset:3px;border-radius:50%;border:4px dashed rgba(255,255,255,.6)}
+.bt-blind .nm{font-size:20px;font-weight:900;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.3)}
+.bt-blind .sub{font-size:12.5px;color:rgba(255,255,255,.88)}
+.bt-boss{font-size:12.5px;color:var(--btt);line-height:1.55}
+.bt-boss b{display:block;color:var(--gold);font-size:13px;margin-bottom:2px}
+.flame-host{position:relative}
+.flame-host[data-a="scorehost"]{z-index:4}
+.bt-score{margin:6px 0 0;background:var(--bti);border-radius:10px;padding:8px 12px;text-align:center;position:relative;z-index:1;border:1px solid var(--btb)}
+.bt-score .px{font-size:34px;color:var(--btt);display:inline-block;position:relative;z-index:2}
+.bt-handname{position:relative;z-index:3;text-align:center;font-weight:800;font-size:15px;color:var(--btt);margin:14px 0 10px}
+.bt-hand{display:flex;align-items:center;gap:8px}
+.bt-hand b{font-size:22px;color:var(--mult);position:relative;z-index:3}
+.bt-hand .chips,.bt-hand .mult{position:relative;z-index:3;flex:1;font-size:26px;color:#fff;border-radius:9px;padding:4px 10px;display:inline-block}
+.bt-hand .chips{background:var(--chips);text-align:right}
+.bt-hand .mult{background:var(--mult);text-align:left}
+.bt-hand.fail .chips,.bt-hand.fail .mult{filter:grayscale(.7) brightness(.85)}
+.bt-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bt-stats>div{background:var(--bti);border-radius:9px;padding:6px 10px}
+.bt-stats .v{font-size:22px;color:var(--btt)}
+.bt-stats .v.hot{color:#e8780c}
+.bt-ctl{display:flex!important;gap:10px;background:transparent!important;border:none!important;box-shadow:none!important;padding:0!important}
+.bt-ctl .bbtn{flex:1}
+.bt-top{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tag-w{font-size:12px;padding:2px 9px;border-radius:999px;background:var(--bti);color:var(--btm);border:1px solid var(--btb)}
+.bt-track{margin:14px 0 10px}
+.bt-blinds{display:flex;gap:6px;margin-top:6px}
+.seg-b{position:relative;height:26px;border-radius:8px;background:var(--bti);overflow:hidden;border:1px solid var(--btb)}
+.seg-b i{position:absolute;inset:0 auto 0 0;background:var(--bc);transition:width .4s}
+.seg-b span{position:relative;font-size:12px;font-weight:800;color:var(--btt);padding-left:8px;line-height:24px}
+.seg-b.cur{outline:2px solid var(--bc);outline-offset:1px}
+.bt-tiles{display:flex;flex-wrap:wrap;gap:3px;min-height:20px;max-height:150px;overflow:hidden;align-content:flex-end;padding:8px;background:var(--bti);border-radius:10px}
+.bt-tiles i{width:10px;height:14px;border-radius:2px;background:#e3ddca;border-bottom:3px solid var(--bc)}
+.bt-tiles i.bad{background:var(--mult);border-bottom-color:#7a1f1a}
+.bt-tiles i.TLE{background:var(--gold)}
+.bt-tiles i.new{animation:bal-deal .35s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bal-deal{0%{transform:translateY(-14px) scale(.4);opacity:0}100%{transform:none;opacity:1}}
+.bt-msg{font-size:18px;font-weight:800;color:var(--btt);margin:10px 0}
+.bt-end{margin:12px 0 4px;padding:16px 18px;border-radius:14px;background:var(--bti);border:1px solid var(--btb)}
+.bt-end h2{margin:0;font-size:30px;font-weight:900;color:var(--btt)}
+.bt-end.win h2{color:var(--gold)}.bt-end.lose h2{color:var(--mult)}
+.bt-end p{margin:4px 0 12px;color:var(--btt)}
+.bt-endstats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.bt-endstats>div{background:var(--btp);border-radius:9px;padding:6px 10px;border:1px solid var(--btb)}
+.bt-endstats .v{font-size:20px;color:var(--btt)}
+.medals{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.medals span{background:var(--btp);border:1px solid var(--btb);border-radius:9px;padding:4px 10px;font-size:13px}
+.bt-jokers-hd{display:flex;gap:12px;align-items:baseline;margin:16px 0 4px;flex-wrap:wrap}
+.bt-jokers-hd span{font-size:12px;color:var(--btm)}
+.bt-jokers{display:flex;gap:14px;flex-wrap:wrap;padding:22px 4px 14px;min-height:40px}
+.bt-detail{background:var(--panel);color:var(--text);border-radius:12px;padding:14px 16px;border:2px solid var(--gold);min-width:0}
+.bt-detail .id{font-size:20px;font-weight:900}
+.bbtn{all:unset;cursor:pointer;text-align:center;font-weight:800;font-size:15px;color:#fff;padding:10px 16px;border-radius:10px;background:#64748b;transition:filter .1s}
+.bbtn:hover{filter:brightness(1.1)}
+.bbtn.orange{background:#ea7c16}.bbtn.red{background:#e2493e}.bbtn.blue{background:#1d8fe6}
+
+/* bug 卡牌 */
+.joker{--c:#1d8fe6;width:124px;height:172px;cursor:pointer;perspective:700px;flex:none}
+.joker.common{--c:#009dff}.joker.uncommon{--c:#33a87b}.joker.rare{--c:#e5534b}.joker.legend{--c:#9b5bb0}
+.jk-in{height:100%;box-sizing:border-box;border-radius:12px;background:linear-gradient(#fdfcf7,#efe9d7);border:3px solid var(--c);box-shadow:0 3px 8px rgba(0,0,0,.15);
+  color:#2b2b2b;padding:8px;display:flex;flex-direction:column;gap:4px;transform:rotate(var(--rot,0)) rotateX(var(--rx,0)) rotateY(var(--ry,0));transition:transform .15s ease-out,box-shadow .15s;position:relative;overflow:hidden}
+.joker:hover .jk-in{transform:translateY(-8px) rotateX(var(--rx,0)) rotateY(var(--ry,0))}
+.joker.sel .jk-in{transform:translateY(-14px);box-shadow:0 0 0 3px rgba(240,180,60,.8),0 8px 16px rgba(0,0,0,.2)}
+.jk-top{display:flex;justify-content:space-between;align-items:center}
+.jk-top .id{font-size:18px;font-weight:900}
+.jk-st{font-size:11px;font-weight:900;color:#fff;background:var(--c);border-radius:6px;padding:0 6px}
+.jk-art{flex:1;display:grid;place-items:center;font-size:24px;color:var(--c);background:rgba(0,0,0,.05);border-radius:8px;word-break:break-all;text-align:center}
+.jk-txt{font-size:11.5px;line-height:1.4;text-align:center}
+.jk-rar{font-size:11px;font-weight:900;color:#fff;background:var(--c);text-align:center;border-radius:6px;padding:1px 0}
+.bump{animation:bal-bump .35s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bal-bump{0%{transform:scale(1.2)}100%{transform:scale(1)}}
+.flame{position:absolute;pointer-events:none;z-index:0;image-rendering:pixelated;opacity:0;transition:opacity .4s}
+.bt-hand .flame{z-index:2}
+@media (max-width:1100px){.bt-grid{grid-template-columns:minmax(0,1fr)}.bt-side{position:static}.bt-endstats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* 左下角 Card Mode 开关 */
+.card-toggle{display:flex;align-items:center;gap:8px;width:100%;cursor:pointer;border:1px dashed var(--line-2);background:transparent;border-radius:10px;padding:8px 10px;font-weight:700;color:var(--muted);margin-top:6px}
+.card-toggle .sw{margin-left:auto;width:30px;height:17px;border-radius:99px;background:var(--line-2);position:relative;transition:.2s}
+.card-toggle .sw::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:.2s}
+.card-toggle.on .sw{background:#ea7c16}.card-toggle.on .sw::after{left:15px}
+.side-audio{display:none}
+#balBg,#balVig,#balFlash,#balPop{display:none}
+
+/* ======================= Card Mode：整站牌桌风格 */
+body.bal{
+  --bg:#1b2a2e;--panel:#263439;--panel-2:#1b2629;--line:#3a4d53;--line-2:#4b6067;
+  --text:#f2f4f3;--muted:#a9b8bb;--faint:#7f9296;--accent:#009dff;--accent-2:rgba(0,157,255,.16);--accent-ink:#9fd8ff;
+  --ac:#4bc292;--ac-bg:rgba(75,194,146,.16);--wa:#fe5f55;--wa-bg:rgba(254,95,85,.16);--tle:#f0b43c;--tle-bg:rgba(240,180,60,.16);
+  --ce:#b58cf0;--ce-bg:rgba(181,140,240,.16);--re:#f472b6;--re-bg:rgba(244,114,182,.16);--pending:#4b6067;
+  --code-bg:#0f1716;--code-text:#e2e8f0;--shadow:0 5px 0 rgba(0,0,0,.35);
+  background:#1b2a2e;color:var(--text)}
+body.bal .paper,body.bal .bt-detail{ /* 浅色“牌面”：题面、结果、详情，保证波形等细节清楚 */
+  --bg:#f5f6f8;--panel:#fffdf6;--panel-2:#f4efe1;--line:#e2dccb;--line-2:#cfc7b2;
+  --text:#1f2328;--muted:#5d6470;--faint:#8c8f96;--accent:#2563eb;--accent-2:#e7efff;--accent-ink:#1e40af;
+  --ac:#12a150;--ac-bg:#e6f6ea;--wa:#e5484d;--wa-bg:#fdecec;--tle:#d97706;--tle-bg:#fff4dd;
+  --ce:#7a5af8;--ce-bg:#f0edff;--re:#db2777;--re-bg:#fdecf4;--pending:#d6d0bf;--code-bg:#1b2629;--code-text:#e2e8f0;--shadow:0 1px 3px rgba(0,0,0,.12);
+  color:var(--text)}
+body.bal #balBg{display:block;position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated;z-index:0}
+body.bal #balVig{display:block;position:fixed;inset:0;pointer-events:none;z-index:50;background:radial-gradient(ellipse at center,transparent 62%,rgba(0,0,0,.45) 100%)}
+body.bal #balFlash{display:block;position:fixed;inset:0;pointer-events:none;z-index:49;opacity:0}
+body.bal #balFlash.go{animation:bal-flash .5s ease-out}
+@keyframes bal-flash{0%{opacity:1}100%{opacity:0}}
+body.bal #balPop{display:block;position:fixed;inset:0;pointer-events:none;z-index:60}
+body.bal .app{position:relative;z-index:1}
+body.bal .main{background:transparent}
+body.bal .nav button:not([data-page="judge"]):not([data-page="endless"]){display:none}
+body.bal .side{background:rgba(22,33,31,.86);border-right:2px solid #0d1514}
+body.bal .brand b,body.bal .nav button.on,body.bal .nav button:hover{color:#fff}
+body.bal .nav button{color:var(--muted);font-weight:700}
+body.bal .nav button:hover{background:rgba(255,255,255,.06)}
+body.bal .nav button.on{background:#fe5f55;box-shadow:0 3px 0 #a83a33}
+body.bal .tc-pill{background:rgba(0,0,0,.25)}
+body.bal .card-toggle{border:none;background:#ea7c16;color:#fff;box-shadow:0 3px 0 #9c4f08}
+body.bal .side-audio{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.side-audio button{all:unset;cursor:pointer;font-size:12px;padding:2px 9px;border-radius:999px;background:rgba(0,0,0,.3);color:#d7e2e3}
+.side-audio button.off{opacity:.45;text-decoration:line-through}
+.side-audio input{width:100%;accent-color:#ea7c16}
+body.bal .page h1{color:#fff;font-size:26px;text-shadow:0 3px 0 rgba(0,0,0,.45)}
+body.bal .page .sub{color:#d6dfe0;text-shadow:0 1px 0 rgba(0,0,0,.5)}
+body.bal .card{background:rgba(38,52,57,.95);border:2px solid #0f1a19;border-radius:14px;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+body.bal .card.paper{background:linear-gradient(#fffdf6,#f3eddc);border:3px solid #fff;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+body.bal .input{background:var(--panel-2);border:2px solid var(--line);border-radius:9px;color:var(--text)}
+body.bal .btn{border:none;box-shadow:0 3px 0 rgba(0,0,0,.35);font-weight:700}
+body.bal .btn.primary{background:#009dff;box-shadow:0 3px 0 #00609c}
+body.bal .btn:active,body.bal .bbtn:active{transform:translateY(3px);box-shadow:none!important}
+body.bal .paper .btn{box-shadow:0 2px 0 rgba(0,0,0,.18);border:1px solid var(--line-2)}
+body.bal .paper .btn.primary{background:#2563eb;border-color:#2563eb;box-shadow:0 2px 0 #1e3a8a}
+body.bal .seg{background:var(--panel-2)}
+body.bal .seg button.on{background:#009dff;color:#fff;box-shadow:0 2px 0 #00609c}
+body.bal .bbtn{box-shadow:0 4px 0 rgba(0,0,0,.35);text-shadow:0 2px 0 rgba(0,0,0,.3)}
+body.bal .bbtn.orange{background:#f28c28;box-shadow:0 4px 0 #a85a12}
+body.bal .bbtn.red{background:#fe5f55;box-shadow:0 4px 0 #a83a33}
+body.bal .bbtn.blue{background:#009dff;box-shadow:0 4px 0 #00609c}
+
+/* Card Mode：题库评测 */
+body.bal .plist{background:rgba(22,33,31,.9)}
+body.bal .pitem{border-radius:9px;margin:2px 0;border:1px solid transparent}
+body.bal .pitem:hover{background:rgba(255,255,255,.06);transform:translateX(3px)}
+body.bal .pitem.on{background:#f28c28;color:#fff;box-shadow:0 3px 0 #a85a12}
+body.bal .pitem.on .id{color:#fff}
+body.bal .pitem .st.ac{box-shadow:0 0 6px var(--ac)}
+body.bal #page-judge .stmt{transform:rotate(-.4deg);transition:transform .2s}
+body.bal #page-judge .stmt:hover{transform:rotate(0) translateY(-3px)}
+body.bal #submitBox #jSubmit,body.bal #page-judge .submit-stack .btn.primary{background:#f28c28;box-shadow:0 5px 0 #a85a12;font-size:17px;font-weight:900;justify-content:center;padding:12px}
+body.bal .summary .score{font-family:"PixelNum",var(--mono);font-size:40px;color:var(--text)}
+body.bal .points{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:16px 12px;padding:14px 2px 6px}
+body.bal .pt{--c:#9a9282;background:none!important;border:none;padding:0;height:146px;perspective:700px;cursor:pointer;font-family:inherit;transition:none}
+body.bal .pt.AC{--c:#2f9e63}body.bal .pt.WA{--c:#e5534b}body.bal .pt.TLE{--c:#9b5bb0}body.bal .pt.RE{--c:#d0477f}body.bal .pt.CE{--c:#7a5af8}
+body.bal .pt .pt-in{display:flex;flex-direction:column;gap:3px;height:100%;box-sizing:border-box;border-radius:11px;padding:7px;
+  background:linear-gradient(#fdfcf7,#efe9d7);border:4px solid var(--c);box-shadow:0 5px 0 rgba(0,0,0,.4);color:#2b2b2b;position:relative;overflow:hidden;
+  transform:rotate(var(--rot,0)) rotateX(var(--rx,0)) rotateY(var(--ry,0));transition:transform .15s ease-out,box-shadow .15s}
+body.bal .pt .pt-in::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.55) 45%,transparent 60%);background-size:250% 100%;animation:bal-foil 3.5s ease-in-out infinite;pointer-events:none;mix-blend-mode:soft-light}
+body.bal .pt.pending .pt-in{background:linear-gradient(#5a6b70,#3e4e53);border-color:#7f9296;color:#dfe7e8}
+body.bal .pt.pending .pt-in::after{display:none}
+body.bal .pt .pt-id{font-family:"PixelNum",var(--mono);font-size:19px;line-height:1;font-weight:400;align-self:flex-start}
+body.bal .pt .pt-st{position:absolute;top:7px;right:7px;font-size:10.5px;font-weight:900;color:#fff;background:var(--c);border-radius:5px;padding:0 5px;opacity:1}
+body.bal .pt .pt-art{display:grid;flex:1;place-items:center;font-family:var(--mono);font-size:18px;color:var(--c);background:rgba(0,0,0,.05);border-radius:7px;word-break:break-all;text-align:center}
+body.bal .pt.AC .pt-art{font-size:26px}
+body.bal .pt .pt-msg{display:block;font-size:10.5px;line-height:1.3;text-align:center;height:2.6em;overflow:hidden;color:#555}
+body.bal .pt.pending .pt-msg{color:#c9d3d5}
+body.bal .pt .pt-rar{display:block;font-size:10.5px;font-weight:900;color:#fff;background:var(--c);text-align:center;border-radius:5px;padding:1px 0}
+body.bal .pt:hover .pt-in{transform:translateY(-10px) scale(1.05) rotateX(var(--rx,0)) rotateY(var(--ry,0));box-shadow:0 12px 0 rgba(0,0,0,.3),0 0 18px color-mix(in srgb,var(--c) 45%,transparent)}
+body.bal .pt.sel .pt-in{transform:translateY(-14px) scale(1.06);box-shadow:0 14px 0 rgba(0,0,0,.3),0 0 0 4px rgba(240,180,60,.85)}
+body.bal .pt.new .pt-in{animation:bal-card-in .55s cubic-bezier(.34,1.56,.64,1)}
+
+/* Card Mode：无尽模式 */
+body.bal .bt-grid{--btp:rgba(38,52,57,.95);--btb:#0f1a19;--bti:#16211f;--btt:#f2f4f3;--btm:#a9b8bb;--bts:0 6px 0 rgba(0,0,0,.35);
+  --chips:#009dff;--mult:#fe5f55;--gold:#f0b43c}
+body.bal .bt-side>div,body.bal .bt-main{border-width:2px}
+body.bal .bt-blind .chip-disc::before{animation:bal-spin 9s linear infinite}
+@keyframes bal-spin{to{rotate:360deg}}
+body.bal .bt-hand .chips{box-shadow:0 3px 0 #00609c}body.bal .bt-hand .mult{box-shadow:0 3px 0 #a83a33}
+body.bal .bt-handname{color:#fff;font-weight:900;font-size:16px;margin:22px 0;text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 8px rgba(0,0,0,.5)}
+body.bal .bt-stats .v.hot{color:#ffb35c;text-shadow:0 0 10px rgba(255,140,40,.8)}
+body.bal .bt-score.hot{box-shadow:0 0 0 2px rgba(255,170,60,.55),0 0 22px rgba(255,120,30,.45)}
+body.bal .bt-hand .chips.hot{box-shadow:0 3px 0 #00609c,0 0 18px rgba(80,180,255,.7)}
+body.bal .bt-hand .mult.hot{box-shadow:0 3px 0 #a83a33,0 0 18px rgba(255,90,70,.7)}
+body.bal .flame.on{opacity:1}
+body.bal .bt-tiles i:not(.bad){background:#e9e4d4}
+body.bal .seg-b span{color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.5)}
+body.bal .seg-b.cur{outline-color:#fff}
+body.bal .jk-in{border-width:4px;box-shadow:0 6px 0 rgba(0,0,0,.4)}
+body.bal .joker:hover .jk-in{transform:translateY(-12px) scale(1.05) rotateX(var(--rx,0)) rotateY(var(--ry,0));box-shadow:0 14px 0 rgba(0,0,0,.35),0 0 22px color-mix(in srgb,var(--c) 50%,transparent)}
+body.bal .joker.sel .jk-in{transform:translateY(-20px) scale(1.07);box-shadow:0 18px 0 rgba(0,0,0,.35),0 0 0 4px rgba(240,180,60,.8)}
+body.bal .jk-in::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.55) 45%,transparent 60%);background-size:250% 100%;animation:bal-foil 3.5s ease-in-out infinite;pointer-events:none;mix-blend-mode:soft-light}
+@keyframes bal-foil{0%{background-position:120% 0}60%,100%{background-position:-120% 0}}
+body.bal .joker.deal .jk-in{animation:bal-card-in .6s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bal-card-in{0%{transform:translate(260px,-120px) rotate(25deg) scale(.6);opacity:0}100%{transform:rotate(var(--rot,0));opacity:1}}
+body.bal .bt-detail{border:3px solid #f0b43c;box-shadow:0 6px 0 rgba(0,0,0,.35);background:#fffdf6}
+body.bal .mode-pick button{background:linear-gradient(#fbfaf3,#ece7d6);color:#2b2b2b;border:3px solid #fff;box-shadow:0 6px 0 rgba(0,0,0,.35);
+  transform:rotate(var(--rot,0));transition:transform .15s ease-out}
+body.bal .mode-pick button:nth-child(1){--rot:-1deg}body.bal .mode-pick button:nth-child(2){--rot:1deg}
+body.bal .mode-pick button:hover{transform:translateY(-8px) scale(1.02)}
+body.bal .mode-pick button.on{border-color:#f0b43c;box-shadow:0 0 0 4px rgba(240,180,60,.45),0 10px 0 rgba(0,0,0,.35);background:linear-gradient(#fffbe9,#f6e7b8)}
+body.bal .mode-pick small{color:#555}
+body.bal .pool-list label{background:var(--panel-2);border:2px solid #0d1514}
+body.bal #eStart{background:#f28c28;box-shadow:0 5px 0 #a85a12;font-size:19px;font-weight:900;animation:bal-breathe 2.4s ease-in-out infinite}
+@keyframes bal-breathe{50%{transform:scale(1.03)}}
+
+/* 震动、弹字 */
+.shake-s{animation:bal-sh-s .2s ease-out}.shake-m{animation:bal-sh-m .3s ease-out}.shake-l{animation:bal-sh-l .5s ease-out}
+@keyframes bal-sh-s{25%{transform:translate(2px,-1px)}50%{transform:translate(-2px,1px)}75%{transform:translate(1px,2px)}}
+@keyframes bal-sh-m{20%{transform:translate(-4px,2px)}40%{transform:translate(4px,-3px)}60%{transform:translate(-3px,-2px)}80%{transform:translate(2px,3px)}}
+@keyframes bal-sh-l{10%{transform:translate(-8px,4px) rotate(-1deg)}30%{transform:translate(7px,-6px) rotate(1deg)}50%{transform:translate(-6px,-3px) rotate(-.6deg)}70%{transform:translate(5px,5px) rotate(.5deg)}90%{transform:translate(-2px,-2px)}}
+#balPop .pop{position:absolute;left:58%;top:38%;transform:translate(-50%,-50%);font-size:44px;font-weight:900;color:#fff;text-align:center;white-space:nowrap;
+  text-shadow:0 5px 0 rgba(0,0,0,.45),0 0 24px rgba(0,0,0,.4);animation:bal-pop 2.2s cubic-bezier(.34,1.56,.64,1) forwards}
+#balPop .pop b{color:#f0b43c}
+#balPop .pop small{display:block;font-size:20px;color:#f3e7c4}
+#balPop .pop.lose b{color:#fe5f55}#balPop .pop.fire{color:#ffcf6b}#balPop .pop.ante{color:#f0b43c}
+@keyframes bal-pop{0%{transform:translate(-50%,-50%) scale(.3) rotate(-8deg);opacity:0}15%{transform:translate(-50%,-50%) scale(1.12) rotate(2deg);opacity:1}25%{transform:translate(-50%,-50%) scale(1) rotate(0)}80%{opacity:1}100%{transform:translate(-50%,-80%) scale(.95);opacity:0}}
+@media (prefers-reduced-motion:reduce){body.bal #eStart,body.bal .jk-in::after,body.bal .bt-blind .chip-disc::before{animation:none}}

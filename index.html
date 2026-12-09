@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CO Card · P3–P7 本地评测</title>
+<link rel="icon" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/endless.css">
+</head>
+<body>
+<canvas id="balBg"></canvas><div id="balVig"></div><div id="balFlash"></div><div id="balPop"></div>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo"><svg viewBox="0 0 32 32" width="30" height="30"><rect x="5" y="2.5" width="22" height="27" rx="4" fill="#fffdf6" stroke="#fe5f55" stroke-width="2.5" transform="rotate(-6 16 16)"/><text x="16" y="20.5" font-family="Arial" font-weight="800" font-size="11" text-anchor="middle" fill="#1d8fe6" transform="rotate(-6 16 16)">CO</text></svg></div><div><b>CO Card</b><small>P3–P7 本地评测</small></div></div>
+    <nav class="nav" id="nav">
+      <button data-page="judge" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>题库评测</button>
+      <button data-page="endless"><svg viewBox="0 0 24 24" shape-rendering="crispEdges" fill="currentColor"><path d="M6 2h12v1H6zM5 3h1v1H5zM18 3h1v1h-1zM4 4h1v16H4zM19 4h1v16h-1zM5 20h1v1H5zM18 20h1v1h-1zM6 21h12v1H6z"/><path d="M7 10h2v1H7zM6 11h1v2H6zM7 13h2v1H7zM9 11h1v1H9zM10 12h1v1h-1zM11 11h2v2h-2zM13 12h1v1h-1zM14 11h1v1h-1zM15 10h2v1h-2zM17 11h1v2h-1zM15 13h2v1h-2zM14 12h1v1h-1zM10 11h1v1h-1zM9 12h1v1H9z"/><path d="M6 5h2v2H6zM16 17h2v2h-2z" opacity=".55"/></svg>无尽模式</button>
+      <button data-page="gen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>新指令出题</button>
+      <button data-page="custom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>自定义测试</button>
+      <button data-page="lint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>ISE 兼容检查</button>
+      <button data-page="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>提交记录</button>
+      <button data-page="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>工具链与设置</button>
+    </nav>
+    <div class="tc-pill" id="tcPill" title="点击切换工具链"><span class="dot" id="tcDot"></span><span><b id="tcName">…</b><br><span class="faint">默认工具链</span></span></div>
+    <div class="foot"><button class="card-toggle" id="cardToggle" title="切换到小丑牌风格的牌桌界面"><span>🃏</span>Card Mode<span class="sw"></span></button>
+      <div class="side-audio" id="sideAudio"></div>
+      <div id="foot" style="margin-top:8px">只监听本机，不联网</div></div>
+  </aside>
+
+  <main class="main">
+    <!-- 题库评测 -->
+    <section class="page on" id="page-judge">
+      <div class="judge">
+        <div class="card plist">
+          <div class="stage-tabs"><div class="seg" id="stageSeg"></div></div>
+          <div style="padding:10px 10px 0"><input class="input" id="search" placeholder="搜索题号、指令或描述" style="width:100%"></div>
+          <div class="bd" id="plist"></div>
+        </div>
+        <div>
+          <div class="split">
+            <div class="card stmt paper"><div class="bd" id="stmt"><div class="empty">在左侧选择一道题</div></div></div>
+            <div class="card"><div class="hd"><h3>提交</h3></div><div class="bd submit-stack" id="submitBox"></div></div>
+          </div>
+          <div class="card paper" style="margin-top:18px"><div class="bd" id="result"><div class="empty">提交后在这里查看逐点结果</div></div></div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- 新指令出题 -->
+    <section class="page" id="page-gen">
+      <h1>新指令出题</h1>
+      <p class="sub">只写新指令的编码和语义，评测机按题库同款模板自动生成 24 个测试程序，期望由参考模型算出。适合课上遇到新题、或者把回忆的往年题存进自己的题库。</p>
+      <div class="gen-grid">
+        <div class="card"><div class="hd"><h3>① 声明新指令</h3><span class="grow"></span><div class="seg" id="gStage"></div></div>
+          <div class="bd">
+            <div class="row" style="margin-bottom:8px;gap:6px"><span class="muted" style="font-size:12.5px">插入模板：</span><span id="gTpl" class="row" style="gap:6px"></span></div>
+            <textarea class="input" id="gText" rows="20" spellcheck="false"></textarea>
+            <div class="row" style="margin-top:10px">
+              <span class="muted">随机种子</span><input class="input" id="gSeed" type="number" style="width:110px">
+              <span class="grow"></span>
+              <button class="btn primary" id="gGen">② 生成测试点</button>
+            </div>
+          </div></div>
+        <div class="card doc"><div class="hd"><h3>语法与规则</h3></div><div class="bd" id="gDoc"></div></div>
+      </div>
+      <div class="card" style="margin-top:18px"><div class="bd" id="gResult"><div class="empty">写好声明后点“生成测试点”。会先给出几组“输入 → 期望”的样例，请和题目给的例子核对后再评测。</div></div></div>
+      <div class="card" style="margin-top:18px" id="gRunCard" hidden><div class="hd"><h3>③ 评测我的 CPU / 保存到题库</h3></div><div class="bd">
+        <div class="row" style="align-items:flex-start;gap:18px">
+          <div class="grow" id="gSource"></div>
+          <div class="submit-stack" style="min-width:260px">
+            <div><label class="lb">工具链</label><select class="input" id="gBackend" style="width:100%"></select></div>
+            <button class="btn primary" id="gRun">用这 24 个测试点评测</button>
+            <button class="btn" id="gSave">保存到我的题库</button>
+          </div>
+        </div></div></div>
+      <div class="card" style="margin-top:18px" id="gJobCard" hidden><div class="bd" id="gJob"></div></div>
+    </section>
+
+    <!-- 无尽模式 -->
+    <section class="page" id="page-endless">
+      <h1>无尽模式</h1>
+      <p class="sub">编译一次你的 CPU，然后一关接一关地随机出题、和参考模型对拍。每个底注 = 小盲注 15 关 + 大盲注 15 关 + Boss 盲注 20 关，Boss 会带一条刁钻的限制；底注越高，程序越长。</p>
+      <div id="eSetup">
+        <div class="card"><div class="bd">
+          <div class="mode-pick" id="eMode">
+            <button data-m="challenge"><span class="ic">⚔️</span><b>挑战模式</b><small>一错即停，自动把出错程序缩成几条指令的最小复现。适合“我觉得没问题了，来证明一下”。</small></button>
+            <button data-m="endurance"><span class="ic">🏃</span><b>耐力模式</b><small>跑满目标关数或时间才停，期间遇到的错误按“同一个 bug”合并，最后一起看。适合找出所有问题。</small></button>
+          </div>
+          <div class="e-form">
+            <div><label class="lb">阶段</label><div class="seg" id="eStage"></div></div>
+            <div><label class="lb">赌注（决定三个盲注的难度）</label><div class="seg" id="eLevel"><button data-l="easy">低</button><button data-l="normal">标准</button><button data-l="hard">高</button></div></div>
+            <div><label class="lb">目标关数（50 关 = 1 个底注）</label><input class="input" id="eTarget" type="number" min="0" style="width:120px"></div>
+            <div><label class="lb">时间上限（分钟，0 = 不限）</label><input class="input" id="eMinutes" type="number" min="0" step="1" style="width:120px"></div>
+            <div><label class="lb">种子（留空随机）</label><input class="input" id="eSeed" type="number" style="width:120px" placeholder="随机"></div>
+          </div>
+          <div style="margin-top:14px"><label class="lb">题目来源（每关随机抽一种）</label><div id="ePools" class="pool-list"></div></div>
+          <div class="faint" id="eLevelHint" style="font-size:12.5px;margin-top:8px"></div>
+          <div class="row" style="align-items:flex-start;gap:18px;margin-top:16px">
+            <div class="grow" id="eSource"></div>
+            <div class="submit-stack" style="min-width:220px;justify-content:flex-end">
+              <button class="btn primary big" id="eStart">开始闯关</button>
+              <span class="faint" style="font-size:12px">无尽模式固定用 Icarus 仿真；暂停、结束随时可点。</span>
+            </div>
+          </div>
+        </div></div>
+        <div id="eRecent" style="margin-top:18px"></div>
+      </div>
+      <div id="eArena" hidden></div>
+    </section>
+
+    <!-- 自定义测试 -->
+    <section class="page" id="page-custom">
+      <h1>自定义测试</h1>
+      <p class="sub">自己写汇编（或贴 code.txt）来测 CPU；程序里用到新指令时，在右侧声明它。期望由参考模型算出，可以先“预览期望”核对。只想让评测机自动出题，请用左侧的“新指令出题”。</p>
+      <div class="two">
+        <div class="card"><div class="hd"><h3>测试程序</h3><span class="grow"></span>
+          <div class="seg" id="cStage"></div></div>
+          <div class="bd">
+            <div class="editor-tabs" id="progTabs"></div>
+            <div class="row" style="margin-bottom:8px">
+              <div class="seg" id="progKind"><button data-k="asm" class="on">汇编</button><button data-k="code">code.txt</button></div>
+              <input class="input grow" id="progName" placeholder="测试名称">
+              <button class="btn sm" id="progAdd">＋ 新程序</button><button class="btn sm ghost" id="progDel">删除</button>
+              <button class="btn sm ghost" id="progLoad">从文件导入</button><input type="file" id="progFile" accept=".asm,.s,.txt" hidden multiple>
+            </div>
+            <textarea class="input" id="progText" rows="22" spellcheck="false"></textarea>
+          </div></div>
+        <div class="card"><div class="hd"><h3>新指令声明</h3><span class="faint" style="font-size:12.5px">没有新指令就留空</span><span class="grow"></span><button class="btn sm ghost" id="tplBtn">插入示例</button></div>
+          <div class="bd"><textarea class="input" id="customText" rows="22" spellcheck="false" placeholder="@instr(&quot;clz rd, rs&quot;, &quot;000000 rs 00000 rd 00000 111111&quot;)&#10;def clz_(cpu, rd, rs):&#10;    cpu.set_reg(rd, clz(cpu.reg(rs)))"></textarea></div></div>
+      </div>
+      <div class="card" style="margin-top:18px"><div class="hd"><h3>运行</h3></div><div class="bd">
+        <div class="row" style="align-items:flex-start;gap:18px">
+          <div class="grow" id="cSource"></div>
+          <div class="submit-stack" style="min-width:240px">
+            <div><label class="lb">工具链</label><select class="input" id="cBackend" style="width:100%"></select></div>
+            <div class="row"><button class="btn" id="previewBtn">预览期望</button><button class="btn primary grow" id="customRun">运行自定义测试</button></div>
+          </div>
+        </div></div></div>
+      <div class="card" style="margin-top:18px"><div class="bd" id="cResult"><div class="empty">“预览期望”只用参考模型跑程序，不需要 CPU；“运行”会对比你的 CPU</div></div></div>
+    </section>
+
+    <!-- ISE 兼容检查 -->
+    <section class="page" id="page-lint">
+      <h1>ISE 兼容检查</h1>
+      <p class="sub">找出“Icarus 能过、ISE 报错”的写法，以及两边都不报错、但几乎一定是 bug 的写法（隐式线网、位宽截断、端口未连接……）。装了 ISE 时会真实调用 fuse 编译。</p>
+      <div class="card"><div class="bd">
+        <div class="row" style="align-items:flex-start;gap:18px">
+          <div class="grow" id="lSource"></div>
+          <div class="submit-stack" style="min-width:240px">
+            <div><label class="lb">阶段（决定用哪个评测 TB 检查端口）</label><div class="seg" id="lStage"></div></div>
+            <label class="row" style="gap:6px"><input type="checkbox" id="lUseIse" checked> 调用 ISE fuse（若已安装）</label>
+            <button class="btn primary" id="lintRun">开始检查</button>
+          </div>
+        </div></div></div>
+      <div id="lResult" style="margin-top:18px"></div>
+    </section>
+
+    <!-- 提交记录 -->
+    <section class="page" id="page-history">
+      <h1>提交记录</h1><p class="sub">保存在本机 submissions 文件夹，重启后仍在。点一行查看结果。</p>
+      <div class="card"><div class="bd" style="padding:0" id="hList"></div></div>
+    </section>
+
+    <!-- 设置 -->
+    <section class="page" id="page-settings">
+      <h1>工具链与设置</h1><p class="sub">选择默认工具链；每次提交时也可以单独选择。</p>
+      <div class="two">
+        <div class="card"><div class="hd"><h3>默认工具链</h3></div><div class="bd"><div class="be-list" id="beList"></div></div></div>
+        <div class="card"><div class="hd"><h3>路径</h3></div><div class="bd submit-stack">
+          <div><label class="lb">ISE 安装目录（ISE_DS，例如 C:\Xilinx\14.7\ISE_DS）</label><div class="row"><input class="input grow" id="isePath" placeholder="留空自动查找"><button class="btn" id="iseSave">保存并检测</button></div>
+            <div class="faint" id="iseMsg" style="margin-top:6px;font-size:12.5px"></div></div>
+          <div><label class="lb">并行仿真进程数（0 = 自动）</label><div class="row"><input class="input" id="workers" type="number" min="0" max="16" style="width:100px"><button class="btn" id="wSave">保存</button></div></div>
+          <div class="hint-box">平时用 Icarus；考前切到“ISE 编译检查 + Icarus”，确认课上的 ISE 也能编译通过。只做兼容检查可以用左侧的“ISE 兼容检查”页。</div>
+        </div></div>
+      </div>
+      <div class="card" style="margin-top:18px"><div class="hd"><h3>说明</h3></div><div class="bd" id="helpBox"></div></div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script src="/assets/app.js"></script>
+<script src="/assets/endless.js"></script>
+</body>
+</html>

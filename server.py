@@ -1,0 +1,812 @@
+"""本机评测网页服务：P3–P7 题库评测、ISE 兼容检查、自定义测试、冒险矩阵。仅用 Python 标准库。"""
+import argparse
+import base64
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import threading
+import time
+import uuid
+from urllib.parse import urlsplit, parse_qs, unquote, quote
+
+ROOT = Path(__file__).resolve().parent
+import sys
+sys.path.insert(0, str(ROOT))
+from core import toolchain, custom, hazard, instgen, userprob, wave as wave_mod, shrink as shrink_mod, endless as endless_mod, diagnose as diag_mod, check as check_mod  # noqa: E402
+
+VERSION = "1.0.0"
+APP = "CO Card"
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+MODULES = {"P3": load("p3_judge", ROOT / "p3" / "judge.py"), "P4": load("p4_judge", ROOT / "p4" / "judge.py"),
+           "P5": load("p5_judge", ROOT / "p5" / "judge.py"), "P6": load("p6_judge", ROOT / "p6" / "judge.py"),
+           "P7": load("p7_judge", ROOT / "p7" / "judge.py")}
+CASE_FILES = {"P3": ROOT / "p3" / "cases.json", "P4": ROOT / "p4" / "cases.json", "P5": ROOT / "p5" / "cases.json",
+              "P6": ROOT / "p6" / "cases.json", "P7": ROOT / "p7" / "cases.json"}
+CATALOG = None
+JOBS = {}
+LOCK = threading.RLock()
+WORKER = threading.Lock()
+SUBMISSIONS = ROOT / "submissions"
+ACCESS_CODE = os.environ.get("ACCESS_CODE", "").strip()
+ALLOW_SOURCE_PATH = os.environ.get("ALLOW_SOURCE_PATH", "1").strip().lower() not in ("0", "false", "no")
+STATIC = {"/assets/styles.css": ("styles.css", "text/css; charset=utf-8"),
+          "/assets/app.js": ("app.js", "text/javascript; charset=utf-8"),
+          "/assets/favicon.svg": ("favicon.svg", "image/svg+xml"),
+          "/assets/endless.js": ("endless.js", "text/javascript; charset=utf-8"),
+          "/assets/endless.css": ("endless.css", "text/css; charset=utf-8"),
+          "/assets/fonts/jersey-10-latin-400-normal.woff2": ("fonts/jersey-10-latin-400-normal.woff2", "font/woff2")}
+HAZARD_POINTS = 24
+
+
+def hazard_spec(stage):
+    stage_set = hazard.STAGE_SET[stage]
+    total = len(stage_set["producers"]) * len(stage_set["consumers"]) * 4
+    return {
+        "id": "HAZARD", "key": f"{stage}-HAZARD", "stage": stage, "name": "冒险矩阵", "kind": "hazard",
+        "format": "生产者 × 消费者 × 距离 0–3，全组合",
+        "description": (f"系统覆盖 {stage} 基础指令之间的数据冒险：{len(stage_set['producers'])} 种生产者 × "
+                        f"{len(stage_set['consumers'])} 种消费者 × 4 种距离，共 {total} 组，分成 {HAZARD_POINTS} 个测试点。"
+                        "期望由参考模型生成，可以换随机种子得到另一套。"),
+        "rtl": "生产者：" + "、".join(stage_set["producers"]) + "\n消费者：" + "、".join(stage_set["consumers"]),
+        "other": "不需要新指令；适合在加指令之前确认基础 CPU 的转发与阻塞。",
+        "encoding_bits": None, "original": None, "generated": True,
+        "cases": [{"id": f"H{i:02d}", "title": f"冒险矩阵 {i:02d}", "cycles": 0} for i in range(1, HAZARD_POINTS + 1)],
+    }
+
+
+def manifest():
+    return {**base_manifest(), **userprob.load_all()}
+
+
+def base_manifest():
+    global CATALOG
+    if CATALOG is None:
+        merged = {}
+        for stage, path in CASE_FILES.items():
+            for key, spec in json.loads(path.read_text(encoding="utf-8")).items():
+                merged[f"{stage}-{key}"] = {**spec, "stage": stage, "key": f"{stage}-{key}"}
+            if stage in hazard.STAGE_SET:
+                merged[f"{stage}-HAZARD"] = hazard_spec(stage)
+        CATALOG = merged
+    return CATALOG
+
+
+def normalize(key):
+    key = str(key or "").upper()
+    return key if "-" in key else "P6-" + key
+
+
+def snapshot(job):
+    return {k: v for k, v in job.items() if not k.startswith("_")}
+
+
+def save_meta(job):
+    try:
+        folder = SUBMISSIONS / job["id"]
+        folder.mkdir(parents=True, exist_ok=True)
+        summary = job.get("summary") or {}
+        results = [{k: r.get(k) for k in ("id", "title", "status", "message", "cycles", "budget") if k in r}
+                   for r in (summary.get("results") or [])]
+        data = {k: job.get(k) for k in ("id", "kind", "problem", "stage", "raw", "encoding", "backend", "state", "message",
+                                         "created", "source_path", "source", "seed", "user")}
+        data["files"] = job.get("files_meta", [])
+        if summary:
+            data["summary"] = {k: summary.get(k) for k in ("passed", "total", "seconds", "record", "backend")}
+            data["results"] = results
+        (folder / "meta.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def run_job(job, source):
+    with WORKER:
+        with LOCK:
+            job["state"] = "running"
+            job["message"] = "正在编译"
+
+        def update(item):
+            with LOCK:
+                job["results"].append(item)
+                job["message"] = f"正在仿真：已完成 {len(job['results'])} 个测试点"
+        try:
+            stage = job["stage"]
+            if job["kind"] == "custom":
+                programs = job["_programs"]
+                report = None
+                if job.get("_generate"):
+                    with LOCK:
+                        job["message"] = "正在为新指令生成测试点"
+                    cs = custom.parse_customs(job.get("_customs", ""))
+                    gen, report = instgen.generate(stage, cs, job["_generate"].get("name"), int(job["_generate"].get("seed") or 2026))
+                    programs = [dict(name=n, asm=a) for n, a in gen]
+                result = custom.run(stage, source, programs, job.get("_customs", ""), backend=job["backend"],
+                                    on_result=update)
+                if report:
+                    result["generated"] = report
+            elif job.get("user"):
+                with LOCK:
+                    job["message"] = "正在生成测试点"
+                spec = manifest()[job["problem"]]
+                cases, report = userprob.cases_for(spec, int(job.get("seed") or 2026))
+                result = MODULES[stage].judge(spec["id"], source, cases=cases, backend=job["backend"],
+                                              on_result=update, label=spec["id"])
+                result["generated"] = report
+            elif job["raw"] == "HAZARD":
+                with LOCK:
+                    job["message"] = "正在生成冒险矩阵测试"
+                programs, _ = hazard.generate(stage, seed=int(job.get("seed") or 2026), points=HAZARD_POINTS)
+                cases, infos, folder = custom.prepare(stage, [dict(name=n, asm=a) for n, a in programs])
+                for case, info in zip(cases, infos):
+                    case["id"] = "H" + case["id"][1:]
+                result = MODULES[stage].judge("HAZARD", source, cases=cases, backend=job["backend"],
+                                              on_result=update, label="冒险矩阵")
+                result["custom"] = [{k: v for k, v in info.items() if k != "expected"} for info in infos]
+            elif stage == "P3":
+                result = MODULES["P3"].judge(job["raw"], source, on_result=update)
+                with LOCK:
+                    job["results"] = result["results"]
+            else:
+                result = MODULES[stage].judge(job["raw"], source, job["encoding"], on_result=update, backend=job["backend"])
+            with LOCK:
+                job.update(state="done", message="评测完成", summary=result)
+        except Exception as error:
+            with LOCK:
+                job.update(state="error", message=str(error))
+        save_meta(job)
+
+
+def receive_source(request, job_dir, stage):
+    """把上传的文件写入 job_dir，返回 (source_path, uploaded_meta)。"""
+    uploaded = []
+    if request.get("source_path"):
+        if not ALLOW_SOURCE_PATH:
+            raise ValueError("公网部署不允许填写本机路径，请上传文件")
+        source = Path(str(request["source_path"]).strip().strip('"')).expanduser().resolve()
+        if not source.exists():
+            raise ValueError("源码路径不存在：" + str(source))
+        if stage == "P3" and (not source.is_file() or source.suffix.lower() != ".circ"):
+            raise ValueError("P3 需要 .circ 文件")
+        return source, uploaded
+    upload = request.get("files", [])
+    if stage == "P3":
+        if len(upload) != 1:
+            raise ValueError("P3 只提交一个 .circ 文件")
+    elif not 1 <= len(upload) <= 200:
+        raise ValueError("请选择一个 ZIP，或工程里的 .v / .vh 文件（最多 200 个）")
+    total, seen = 0, set()
+    for item in upload:
+        name = str(item["name"]).replace("\\", "/")
+        relative = Path(name)
+        if relative.is_absolute() or ".." in relative.parts or ":" in name:
+            raise ValueError("文件名非法：" + name)
+        allowed = (".circ",) if stage == "P3" else (".zip", ".v", ".vh")
+        if relative.suffix.lower() not in allowed:
+            raise ValueError(f"{relative.name}：只接收 " + "、".join(allowed))
+        if name.lower() in seen:
+            raise ValueError("同名文件重复：" + name)
+        seen.add(name.lower())
+        content = base64.b64decode(item["data"], validate=True)
+        total += len(content)
+        if total > 20 * 1024 * 1024:
+            raise ValueError("源码总大小超过 20MB")
+        target = job_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+        uploaded.append({"name": relative.as_posix(), "size": len(content)})
+    if stage == "P3":
+        return job_dir / Path(uploaded[0]["name"]), uploaded
+    zips = list(job_dir.rglob("*.zip"))
+    if zips and (len(zips) != 1 or len(upload) != 1):
+        raise ValueError("ZIP 必须单独上传")
+    return (zips[0] if zips else job_dir), uploaded
+
+
+def job_info(job_id):
+    with LOCK:
+        if job_id in JOBS:
+            return dict(JOBS[job_id])
+    meta = SUBMISSIONS / job_id / "meta.json"
+    if re.fullmatch(r"[a-f0-9]{32}", job_id) and meta.is_file():
+        return json.loads(meta.read_text(encoding="utf-8"))
+    raise ValueError("找不到这次提交")
+
+
+def rebuild_case(job, case_id):
+    """按提交记录重新构造某个测试点（code.txt、plusargs、清单）。"""
+    stage = job["stage"]
+    if stage == "P3":
+        raise ValueError("P3 是 Logisim 电路，不支持波形查看")
+    if job.get("kind") == "custom":
+        saved = SUBMISSIONS / job["id"] / "custom_tests.json"
+        data = json.loads(saved.read_text(encoding="utf-8")) if saved.is_file() else {
+            "programs": job.get("_programs"), "customs": job.get("_customs", ""), "generate": job.get("_generate")}
+        programs = data.get("programs") or []
+        if data.get("generate"):
+            cs = custom.parse_customs(data.get("customs", ""))
+            gen, _ = instgen.generate(stage, cs, data["generate"].get("name"), int(data["generate"].get("seed") or 2026))
+            programs = [dict(name=n, asm=a) for n, a in gen]
+        cases, _, _ = custom.prepare(stage, programs, data.get("customs", ""))
+    else:
+        spec = manifest().get(job["problem"])
+        if not spec:
+            raise ValueError("题目不存在")
+        if spec["id"] == "HAZARD":
+            programs, _ = hazard.generate(stage, seed=int(job.get("seed") or 2026), points=HAZARD_POINTS)
+            cases, _, _ = custom.prepare(stage, [dict(name=n, asm=a) for n, a in programs])
+            for case in cases:
+                case["id"] = "H" + case["id"][1:]
+        elif spec.get("kind") == "user":
+            cases, _ = userprob.cases_for(spec, int(job.get("seed") or 2026))
+        elif stage == "P7":
+            cases = MODULES["P7"].load_cases(spec, [case_id])
+        else:
+            cases = MODULES[stage].load_cases(spec, job.get("encoding") or "practice", [case_id])
+    case = next((c for c in cases if c["id"] == case_id), None)
+    if case is None:
+        raise ValueError("测试点不存在")
+    return case
+
+
+SHRINKS = {}
+
+
+def shrink_setup(job, case_id):
+    """为某次提交的某个测试点准备：测试点、参考模型、判定函数、结束标记地址、可导出的新指令声明。"""
+    stage = job["stage"]
+    case = rebuild_case(job, case_id)
+    customs = None
+    if job.get("kind") == "custom":
+        saved = SUBMISSIONS / job["id"] / "custom_tests.json"
+        data = json.loads(saved.read_text(encoding="utf-8")) if saved.is_file() else {"customs": job.get("_customs", "")}
+        customs = data.get("customs", "") or ""
+    else:
+        spec = manifest()[job["problem"]]
+        if spec["id"] == "HAZARD":
+            customs = ""
+        elif spec.get("kind") == "user":
+            customs = userprob._strip_meta((userprob.ROOT / spec["file"]).read_text(encoding="utf-8-sig"))
+    if customs is not None:
+        finish = case.get("finish_pc")
+        if isinstance(finish, str):
+            finish = int(finish, 16)
+        golden = shrink_mod.golden_isa(stage, customs, finish)
+    else:
+        spec = manifest()[job["problem"]]
+        raw = next((c for c in spec["cases"] if c["id"] == case_id), {})
+        finish = raw.get("finish_pc")
+        if isinstance(finish, str):
+            finish = int(finish, 16)
+        golden = shrink_mod.golden_builtin(stage, spec["id"], case.get("spec") or raw, (job.get("encoding") == "original"))
+    if stage == "P7":
+        spec7 = case.get("spec") or {}
+        evaluate = lambda exp, out, rc, to: (dict(status="TLE", message="评测超时（墙钟）") if to
+                                             else MODULES["P7"].evaluate(spec7, exp, out, rc))
+    else:
+        evaluate = lambda exp, out, rc, to: MODULES[stage].evaluate(exp, out, rc, to)
+    return case, golden, evaluate, finish, customs
+
+
+def run_shrink(item, job, case_id):
+    try:
+        case, golden, evaluate, finish, customs = shrink_setup(job, case_id)
+    except Exception as error:
+        with LOCK:
+            item.update(state="error", message=str(error))
+        return
+    source = job.get("source") or job.get("source_path")
+    shrink_core(item, job["stage"], source, case, golden, evaluate, finish, customs)
+
+
+def start_shrink(stage, source, case, golden, evaluate, finish, customs, **extra):
+    """供无尽模式等调用：直接给出测试点与参考模型，返回 SHRINKS 里的条目。"""
+    sid = uuid.uuid4().hex[:12]
+    item = dict(id=sid, state="running", tests=0, remaining=None, original=None, stage=stage, **extra)
+    item["_source"] = source
+    with LOCK:
+        SHRINKS[sid] = item
+    threading.Thread(target=shrink_core, args=(item, stage, source, case, golden, evaluate, finish, customs),
+                     daemon=True).start()
+    return item
+
+
+def shrink_core(item, stage, source, case, golden, evaluate, finish, customs):
+    def progress(**kw):
+        with LOCK:
+            item.update(kw)
+    item["stage"] = stage
+    item["_source"] = source
+    try:
+        listing = diag_mod.load_listing(case.get("listing"))
+        tb, top = wave_mod.TB[stage]
+        tb_factory = getattr(MODULES["P4"], "tb_factory", None) if stage == "P4" else None
+        s = shrink_mod.Shrinker(stage, source, case, golden, evaluate, listing, finish, tb, top, progress, tb_factory)
+        item["_shrinker"] = s
+        out = s.run()
+        folder = ROOT / "runs" / "shrink" / item["id"]
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "code.txt").write_text("".join(f"{w:08x}\n" for w in out["words"]), encoding="ascii")
+        kept = [(0x3000 + 4 * i, w) for i, w in enumerate(out["words"]) if w]
+        lst = "\n".join(f"{pc:08x}  {w:08x}  {listing.get(pc, '')}" for pc, w in kept) + "\n"
+        (folder / "program.lst").write_text(lst, encoding="utf-8")
+        result = dict(out["result"])
+        exp = out["expected"]
+        lines = exp if isinstance(exp, list) else [f'@{e["pc"]}: ${e["reg"]} <= {e["value"]}' for e in exp.get("grf", [])]
+        if result.get("status") != "AC":
+            diag_mod.enrich(stage, result, {"expected_lines": lines}, out["output"], listing)
+        shrunk_case = dict(case, code=folder / "code.txt", listing=folder / "program.lst")
+        program = [dict(pc=f"{pc:08x}", word=f"{w:08x}", asm=listing.get(pc, custom.disassemble(w)),
+                        marker=finish is not None and finish <= pc <= finish + 8) for pc, w in kept]
+        effective = sum(1 for p in program if not p["marker"])
+        export = None
+        if customs is not None:
+            body = ["# 自动缩短得到的最小程序（地址与原测试点一致，nop 已省略为 .word 0）", ".text"]
+            in_k = False
+            for i, w in enumerate(out["words"]):
+                pc = 0x3000 + 4 * i
+                if finish is not None and finish <= pc < 0x4180:
+                    continue
+                if pc >= 0x4180 and not in_k:
+                    body.append(".ktext 0x4180")
+                    in_k = True
+                if pc < 0x4180 or in_k:
+                    body.append(f"    .word 0x{w:08x}    # {listing.get(pc, '') if w else 'nop'}")
+            export = dict(asm="\n".join(body) + "\n", customs=customs)
+        with LOCK:
+            item.update(state="done", result=result, program=program, export=export, tests=out["tests"],
+                        seconds=out["seconds"], original=out["original_count"], remaining=effective,
+                        timed_out=out["timed_out"], code="".join(f"{w:08x}\n" for w in out["words"]),
+                        _case=shrunk_case)
+    except Exception as error:
+        with LOCK:
+            item.update(state="error", message=str(error))
+
+
+ENDLESS = {}
+
+
+def endless_shrink(session, key, n=None):
+    """为无尽模式里的某个 bug 启动缩短，返回 SHRINKS 条目。"""
+    bug, n, saved = session.bug_case(key, n)
+    if bug.get("shrink") and n == min(bug["rounds"]):
+        with LOCK:
+            item = SHRINKS.get(bug["shrink"])
+        if item and item.get("state") != "error":
+            return item
+    case = saved["case"]
+    stage = session.stage
+    golden = shrink_mod.golden_isa(stage, saved["customs"], case["finish_pc"])
+    if stage == "P7":
+        spec7 = case["spec"]
+        evaluate = lambda exp, out, rc, to: (dict(status="TLE", message="评测超时（墙钟）") if to
+                                             else MODULES["P7"].evaluate(spec7, exp, out, rc))
+    else:
+        evaluate = lambda exp, out, rc, to: MODULES[stage].evaluate(exp, out, rc, to)
+    item = start_shrink(stage, session.source, case, golden, evaluate, case["finish_pc"], saved["customs"],
+                        endless=session.id, bug=key, round=n)
+    with session.lock:
+        bug["shrink"] = item["id"]
+    return item
+
+
+def start_endless(request):
+    stage = str(request.get("stage", "P6")).upper()
+    if stage not in ("P4", "P5", "P6", "P7"):
+        raise ValueError("无尽模式支持 P4–P7")
+    sid = uuid.uuid4().hex[:12]
+    job_dir = SUBMISSIONS / ("endless_" + sid)
+    job_dir.mkdir(parents=True)
+    source, _ = receive_source(request, job_dir, stage)
+    instr = []
+    users = userprob.load_all()
+    for key in request.get("instr_keys") or []:
+        spec = users.get(key)
+        if spec and spec["stage"] == stage:
+            text = userprob._strip_meta((userprob.ROOT / spec["file"]).read_text(encoding="utf-8-sig"))
+            instr.append(dict(key=key, title=spec.get("title", key), customs=text))
+    extra = str(request.get("customs") or "").strip()
+    if extra and ALLOW_SOURCE_PATH:
+        custom.parse_customs(extra)           # 先检查能否解析，出错直接报给网页
+        instr.append(dict(key="GEN", title="新指令出题页的声明", customs=extra))
+    session = endless_mod.Session(sid, stage, source, mode=request.get("mode", "endurance"),
+                                  target=request.get("target", 1000), minutes=request.get("minutes", 10),
+                                  pools=request.get("pools") or ["random"], level=request.get("level", "normal"),
+                                  seed=request.get("seed"), instr=instr,
+                                  folder=toolchain.ascii_work_root() / "endless" / sid)
+    if session.mode == "challenge":
+        session.on_finish = lambda s: s.bugs and endless_shrink(s, s.first_bug)
+    with LOCK:
+        ENDLESS[sid] = session
+    threading.Thread(target=session.run, daemon=True).start()
+    return session
+
+
+def start_job(job, source):
+    with LOCK:
+        JOBS[job["id"]] = job
+    save_meta(job)
+    threading.Thread(target=run_job, args=(job, source), daemon=True).start()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def allowed(self):
+        if not ACCESS_CODE:
+            return True
+        if self.headers.get("X-Access-Code", "") == ACCESS_CODE:
+            return True
+        for part in self.headers.get("Cookie", "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == "judge_code" and unquote(value) == ACCESS_CODE:
+                return True
+        return False
+
+    def send(self, status, body, content_type="application/json; charset=utf-8", headers=None):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False, default=str).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        path = url.path
+        if path.startswith("/api/") and not self.allowed():
+            return self.send(401, {"error": "需要访问码"})
+        if path == "/":
+            return self.send(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if path in STATIC:
+            name, kind = STATIC[path]
+            return self.send(200, (ROOT / "assets" / name).read_bytes(), kind)
+        if path == "/api/problems":
+            return self.send(200, manifest())
+        if path == "/api/status":
+            return self.send(200, {**toolchain.status(), "version": VERSION, "app": APP})
+        if path == "/api/custom/template":
+            return self.send(200, {"customs": custom.TEMPLATE, "asm": custom.SAMPLE_ASM})
+        if path == "/api/submissions":
+            items = []
+            for meta in sorted(SUBMISSIONS.glob("*/meta.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:200]:
+                try:
+                    items.append(json.loads(meta.read_text(encoding="utf-8")))
+                except (OSError, ValueError):
+                    pass
+            return self.send(200, items)
+        if path.startswith("/api/submissions/") and "/file/" in path:
+            rest = path[len("/api/submissions/"):]
+            job_id, _, name = rest.partition("/file/")
+            if not re.fullmatch(r"[a-f0-9]{32}", job_id):
+                return self.send(404, {"error": "记录不存在"})
+            name = unquote(name)
+            relative = Path(name)
+            if not name or relative.name == "meta.json" or relative.is_absolute() or ".." in relative.parts or ":" in name:
+                return self.send(400, {"error": "文件名非法"})
+            base = (SUBMISSIONS / job_id).resolve()
+            target = (base / relative).resolve()
+            if base != target and base not in target.parents:
+                return self.send(400, {"error": "文件名非法"})
+            if not target.is_file():
+                return self.send(404, {"error": "文件不存在"})
+            disposition = f"attachment; filename*=UTF-8''{quote(relative.name)}"
+            return self.send(200, target.read_bytes(), "application/octet-stream", {"Content-Disposition": disposition})
+        if path == "/api/endless":
+            with LOCK:
+                items = list(ENDLESS.values())
+            data = []
+            for x in sorted(items, key=lambda x: -x.started):
+                snap = x.snapshot()
+                data.append({k: snap[k] for k in ("id", "stage", "mode", "state", "played", "failed", "target",
+                                                  "elapsed", "started", "reason", "level_name")})
+            return self.send(200, data)
+        if path.startswith("/api/endless/"):
+            key = path.rsplit("/", 1)[-1]
+            with LOCK:
+                sess = ENDLESS.get(key)
+            if not sess:
+                return self.send(404, {"error": "这一局已经不在了（评测机重启过），请重新开始"})
+            return self.send(200, sess.snapshot())
+        if path.startswith("/api/shrink/"):
+            key = path.rsplit("/", 1)[-1]
+            with LOCK:
+                item = SHRINKS.get(key)
+                data = {k: v for k, v in item.items() if not k.startswith("_")} if item else None
+            return self.send(200 if data else 404, data or {"error": "记录不存在"})
+        if path.startswith("/api/jobs/"):
+            key = path.rsplit("/", 1)[-1]
+            with LOCK:
+                item = snapshot(JOBS[key]) if key in JOBS else None
+            if item is None:
+                meta = SUBMISSIONS / key / "meta.json"
+                if re.fullmatch(r"[a-f0-9]{32}", key) and meta.is_file():
+                    item = json.loads(meta.read_text(encoding="utf-8"))
+                    item.setdefault("results", [])
+                    item["restored"] = True
+            return self.send(200 if item else 404, item or {"error": "记录不存在"})
+        if path == "/api/code":
+            query = parse_qs(url.query)
+            spec = manifest().get(normalize(query.get("problem", [""])[0]))
+            case = query.get("case", [""])[0]
+            if not spec or spec.get("generated") or case not in {c["id"] for c in spec["cases"]}:
+                return self.send(404, {"error": "测试点不存在"})
+            if spec["stage"] == "P3":
+                return self.send(404, {"error": "P3 不提供测试点机器码"})
+            base = ROOT / spec["stage"].lower()
+            original = query.get("encoding", ["practice"])[0] == "original" and spec.get("original")
+            folder = base / spec["path"] / case
+            kind = query.get("kind", ["code"])[0]
+            names = {"code": ["code_original.txt" if original else "code.txt"],
+                     "asm": ["program.lst", "listing.txt", "program.asm"],
+                     "expected": ["expected.log", "expected_grf.log"]}.get(kind, [])
+            for name in names:
+                if (folder / name).is_file():
+                    return self.send(200, (folder / name).read_bytes(), "text/plain; charset=utf-8")
+            return self.send(404, {"error": "文件不存在"})
+        return self.send(404, {"error": "地址不存在"})
+
+    def read_json(self, limit=30 * 1024 * 1024):
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= limit:
+            raise ValueError("请求大小须在 30MB 以内")
+        return json.loads(self.rfile.read(length))
+
+    def do_POST(self):
+        origin = self.headers.get("Origin")
+        proto = self.headers.get("X-Forwarded-Proto", "http")
+        if origin and origin != (f"{proto}://" + self.headers.get("Host", "")):
+            return self.send(403, {"error": "仅接受本站页面的请求"})
+        if not self.allowed():
+            return self.send(401, {"error": "需要访问码"})
+        path = urlsplit(self.path).path
+        try:
+            request = self.read_json()
+            if path == "/api/config":
+                if not ALLOW_SOURCE_PATH:
+                    raise ValueError("公网部署不允许修改设置")
+                data = toolchain.save_config(request)
+                return self.send(200, {**toolchain.status(), "config": data})
+            if path in ("/api/custom/preview", "/api/custom") and not ALLOW_SOURCE_PATH and str(request.get("customs", "")).strip():
+                raise ValueError("公网部署不允许新指令声明（它会执行 Python 代码），请在本机运行评测机")
+            if path == "/api/shrink":
+                job = job_info(str(request.get("job", "")))
+                case_id = str(request.get("case", ""))
+                if not (job.get("source") or job.get("source_path")):
+                    raise ValueError("这次提交没有保存源码位置，请重新提交后再缩短")
+                sid = uuid.uuid4().hex[:12]
+                item = dict(id=sid, job=job["id"], case=case_id, state="running", tests=0, remaining=None, original=None)
+                with LOCK:
+                    SHRINKS[sid] = item
+                threading.Thread(target=run_shrink, args=(item, job, case_id), daemon=True).start()
+                return self.send(202, {"id": sid})
+            if path == "/api/endless":
+                session = start_endless(request)
+                return self.send(202, {"id": session.id})
+            if path.startswith("/api/endless/"):
+                parts = path.split("/")
+                key, action = parts[3], (parts[4] if len(parts) > 4 else "")
+                with LOCK:
+                    sess = ENDLESS.get(key)
+                if not sess:
+                    raise ValueError("这一局已经不在了（评测机重启过），请重新开始")
+                if action == "control":
+                    sess.control(str(request.get("action", "")))
+                    return self.send(200, sess.snapshot())
+                if action == "shrink":
+                    item = endless_shrink(sess, str(request.get("bug", "")), request.get("round"))
+                    return self.send(202, {"id": item["id"]})
+                if action == "export":
+                    bug, n, saved = sess.bug_case(str(request.get("bug", "")), request.get("round"))
+                    head = f"# 无尽模式 第 {n} 关（{bug['title']}，种子 {sess.seed * 100000 + n}）\n"
+                    return self.send(200, {"asm": head + saved["asm"], "customs": saved["customs"], "round": n})
+                raise ValueError("未知操作")
+            if path == "/api/wave" and request.get("endless"):
+                with LOCK:
+                    sess = ENDLESS.get(str(request["endless"]))
+                if not sess:
+                    raise ValueError("这一局已经不在了")
+                bug, n, saved = sess.bug_case(str(request.get("bug", "")), request.get("round"))
+                tb_factory = getattr(MODULES["P4"], "tb_factory", None) if sess.stage == "P4" else None
+                w, listing = wave_mod.capture(("endless", sess.id, n), sess.stage, sess.source, saved["case"], tb_factory)
+                pc = request.get("pc")
+                data = wave_mod.window(w, listing, request.get("start"), int(request.get("count") or 40),
+                                       request.get("signals"), int(pc, 16) if pc else None, request.get("stages"))
+                return self.send(200, data)
+            if path == "/api/wave" and request.get("shrink"):
+                with LOCK:
+                    item = SHRINKS.get(str(request["shrink"]))
+                if not item or item.get("state") != "done":
+                    raise ValueError("缩短结果不存在或还没完成")
+                stage, source = item["stage"], item["_source"]
+                tb_factory = getattr(MODULES["P4"], "tb_factory", None) if stage == "P4" else None
+                w, listing = wave_mod.capture(("shrink", item["id"]), stage, source, item["_case"], tb_factory)
+                pc = request.get("pc")
+                data = wave_mod.window(w, listing, request.get("start"), int(request.get("count") or 40),
+                                       request.get("signals"), int(pc, 16) if pc else None, request.get("stages"))
+                return self.send(200, data)
+            if path == "/api/wave":
+                job = job_info(str(request.get("job", "")))
+                case_id = str(request.get("case", ""))
+                source = job.get("source") or job.get("source_path")
+                if not source:
+                    raise ValueError("这次提交没有保存源码位置，请重新提交后再查看波形")
+                case = rebuild_case(job, case_id)
+                tb_factory = getattr(MODULES["P4"], "tb_factory", None) if job["stage"] == "P4" else None
+                w, listing = wave_mod.capture((job["id"], case_id), job["stage"], source, case, tb_factory)
+                pc = request.get("pc")
+                data = wave_mod.window(w, listing, request.get("start"), int(request.get("count") or 40),
+                                       request.get("signals"), int(pc, 16) if pc else None, request.get("stages"))
+                return self.send(200, data)
+            if path == "/api/custom/generate":
+                if not ALLOW_SOURCE_PATH:
+                    raise ValueError("公网部署不允许新指令声明")
+                stage = str(request.get("stage", "P6")).upper()
+                cs = custom.parse_customs(request.get("customs", ""))
+                programs, report = instgen.generate(stage, cs, request.get("name"), int(request.get("seed") or 2026))
+                report["names"] = [c.name for c in cs]
+                return self.send(200, report)
+            if path == "/api/user_problems":
+                if not ALLOW_SOURCE_PATH:
+                    raise ValueError("公网部署不允许保存题目")
+                stage = str(request.get("stage", "P6")).upper()
+                name = userprob.save(stage, request.get("title", ""), request.get("description", ""), request.get("customs", ""))
+                key = next((k for k, v in userprob.load_all().items() if v.get("file") == name), None)
+                return self.send(200, {"file": name, "key": key})
+            if path == "/api/custom/preview":
+                stage = str(request.get("stage", "P6")).upper()
+                cases, infos, folder = custom.prepare(stage, request.get("programs", []), request.get("customs", ""))
+                return self.send(200, {"programs": infos})
+            if path == "/api/lint":
+                stage = str(request.get("stage", "P6")).upper()
+                job_dir = SUBMISSIONS / ("lint_" + uuid.uuid4().hex)
+                job_dir.mkdir(parents=True)
+                source, _ = receive_source(request, job_dir, stage)
+                try:
+                    report = check_mod.check(stage, source, use_ise=bool(request.get("use_ise", True)))
+                finally:
+                    import shutil
+                    shutil.rmtree(job_dir, ignore_errors=True)
+                return self.send(200, report)
+            if path == "/api/custom":
+                stage = str(request.get("stage", "P6")).upper()
+                if stage not in ("P4", "P5", "P6", "P7"):
+                    raise ValueError("自定义测试支持 P4–P7")
+                programs = request.get("programs", [])
+                generate = request.get("generate")
+                if generate:
+                    custom.parse_customs(request.get("customs", ""))
+                    programs = []
+                elif not programs:
+                    raise ValueError("请至少提供一个测试程序")
+                else:
+                    # 先在同步阶段检查一遍汇编和参考模型，错误立即返回
+                    custom.prepare(stage, programs, request.get("customs", ""))
+                job_id = uuid.uuid4().hex
+                job_dir = SUBMISSIONS / job_id
+                job_dir.mkdir(parents=True)
+                source, uploaded = receive_source(request, job_dir, stage)
+                (job_dir / "custom_tests.json").write_text(json.dumps({"programs": programs, "customs": request.get("customs", ""),
+                                                                       "generate": request.get("generate")},
+                                                                      ensure_ascii=False, indent=1), encoding="utf-8")
+                job = dict(id=job_id, kind="custom", problem=f"{stage}-{'GEN' if generate else 'CUSTOM'}", stage=stage, raw="CUSTOM", encoding="practice",
+                           backend=toolchain.resolve_backend(request.get("backend")), state="queued", message="等待评测",
+                           results=[], created=time.time(), files_meta=uploaded,
+                           source_path=str(source) if request.get("source_path") else None,
+                           _programs=programs, _customs=request.get("customs", ""), _generate=generate, source=str(source))
+                start_job(job, source)
+                return self.send(202, {"id": job_id})
+            if path != "/api/jobs":
+                return self.send(404, {"error": "地址不存在"})
+            key = normalize(request.get("problem", ""))
+            specs = manifest()
+            if key not in specs:
+                raise ValueError("题号不存在")
+            spec = specs[key]
+            encoding = request.get("encoding", "practice")
+            if encoding not in ("practice", "original"):
+                raise ValueError("编码选项错误")
+            if encoding == "original" and not spec.get("original"):
+                raise ValueError("没有已核实的原编码")
+            job_id = uuid.uuid4().hex
+            job_dir = SUBMISSIONS / job_id
+            job_dir.mkdir(parents=True)
+            source, uploaded = receive_source(request, job_dir, spec["stage"])
+            backend = toolchain.resolve_backend(request.get("backend")) if spec["stage"] != "P3" else "logisim"
+            if spec.get("broken"):
+                raise ValueError("这道题的声明文件有误：" + spec["broken"])
+            job = dict(id=job_id, kind="problem", problem=key, stage=spec["stage"], raw=spec["id"], encoding=encoding,
+                       user=spec.get("kind") == "user",
+                       backend=backend, seed=request.get("seed"), state="queued", message="等待评测", results=[],
+                       created=time.time(), files_meta=uploaded, source=str(source),
+                       source_path=str(source) if request.get("source_path") else None)
+            start_job(job, source)
+            return self.send(202, {"id": job_id})
+        except (ValueError, KeyError, TypeError, OSError) as error:
+            return self.send(400, {"error": str(error)})
+
+
+def running_version(port):
+    """端口上是不是已经有 CO Card 在运行（返回版本号）。"""
+    try:
+        from urllib.request import urlopen
+        with urlopen(f"http://127.0.0.1:{port}/api/status", timeout=1.5) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        return data.get("version") if data.get("app") == APP else None
+    except Exception:
+        return None
+
+
+def open_browser(url):
+    try:
+        if os.name == "nt":
+            os.startfile(url)
+        else:
+            import webbrowser
+            webbrowser.open(url)
+    except Exception:
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8770")))
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    port = args.port
+    for attempt in range(10):
+        with socket.socket() as probe:
+            probe.settimeout(.4)
+            busy = probe.connect_ex(("127.0.0.1", port)) == 0
+        if not busy:
+            break
+        running = running_version(port)
+        if running:
+            url = f"http://127.0.0.1:{port}"
+            print(f"CO Card 已经在运行（{url}），直接打开网页。", flush=True)
+            if not args.no_browser:
+                open_browser(url)
+            return
+        print(f"端口 {port} 被其他程序占用（可能是别的评测机），改用 {port + 1}", flush=True)
+        port += 1
+    else:
+        print("找不到可用端口，请关闭其他评测机窗口后重试。", flush=True)
+        return
+    SUBMISSIONS.mkdir(exist_ok=True)
+    server = ThreadingHTTPServer((args.host, port), Handler)
+    url = f"http://127.0.0.1:{port}"
+    print("=" * 56, flush=True)
+    print(f"  {APP} v{VERSION} 已启动：{url}", flush=True)
+    print("  浏览器会自动打开；关闭这个窗口即可退出 CO Card。", flush=True)
+    print("=" * 56, flush=True)
+    for item in toolchain.status()["backends"]:
+        print(("  [可用]   " if item["available"] else "  [不可用] ") + item["name"] + "：" + str(item["detail"]), flush=True)
+    if not args.no_browser:
+        threading.Thread(target=open_browser, args=(url,), daemon=True).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

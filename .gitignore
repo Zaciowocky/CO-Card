@@ -1,0 +1,39 @@
+# 运行时产物
+/runs/
+/submissions/
+/p3/results/
+/p4/runs/
+/p5/runs/
+/p6/runs/
+/p7/runs/
+judge_config.json
+server.stdout.log
+server.stderr.log
+
+# 由 prepare_data.py 生成的测试点（首次启动时自动生成）
+/p5/tests/
+/p6/tests/
+/p7/tests/
+
+# 免安装版才带的运行时（放在 GitHub Release 里）
+/runtime/python/
+/runtime/node/
+
+# 打包产物
+/dist/
+*.zip
+
+# P6 错误样例是基于作者本人 P6 CPU 修改的完整工程。
+# 默认不上传，避免公开课程作业代码；确认可以公开后删除下面这一行即可。
+/examples/P6错误样例/
+
+# Python / Node / 编辑器
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

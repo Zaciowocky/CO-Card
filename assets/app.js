@@ -58,31 +58,57 @@ function sourcePicker(root, getStage) {
     <div class="src-mode row"><div class="seg"><button data-m="path">本机路径</button><button data-m="upload">上传文件</button></div><span class="faint" style="font-size:12.5px" data-r="hint"></span></div>
     <div data-r="path"><label class="lb">工程目录 / ZIP / .v 文件路径</label><input class="input" style="width:100%" data-r="pathInput"></div>
     <div data-r="upload" hidden>
-      <div class="drop" data-r="drop"><b>拖入 ZIP 或 .v/.vh 文件</b><br><span>或者 </span>
-        <a href="#" data-r="pickFiles">选择文件</a> · <a href="#" data-r="pickDir">选择整个工程文件夹</a></div>
-      <input type="file" multiple hidden data-r="files"><input type="file" webkitdirectory hidden data-r="dir">
+      <div class="drop" data-r="drop"><b>把 ZIP、.v/.vh 文件或整个工程文件夹拖到这里</b><br><span>或者 </span>
+        <a href="#" data-r="pickFiles">选择文件</a> · <a href="#" data-r="pickDir">选择工程文件夹</a>
+        <div class="faint" style="font-size:12px;margin-top:4px">选文件夹时，对话框里只显示文件夹、看不到 .v 文件是正常的：进入工程文件夹后直接点“上传”即可</div></div>
+      <input type="file" multiple hidden data-r="files"><input type="file" webkitdirectory multiple hidden data-r="dir">
       <div class="files" data-r="list"></div>
     </div>`;
   const q = r => root.querySelector(`[data-r="${r}"]`);
-  let mode = store.get('srcMode', 'path'), files = [];
+  let mode = store.get('srcMode', 'path'), picked = [], files = [];
   const stageKey = () => 'path.' + getStage();
   const setMode = m => { mode = m; store.set('srcMode', m); root.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); q('path').hidden = m !== 'path'; q('upload').hidden = m !== 'upload'; };
   root.querySelectorAll('.seg button').forEach(b => b.onclick = () => setMode(b.dataset.m));
   q('pathInput').oninput = () => store.set(stageKey(), q('pathInput').value.trim());
   const accept = () => getStage() === 'P3' ? ['.circ'] : ['.v', '.vh', '.zip'];
-  const setFiles = list => {
+  const relOf = f => f._rel || f.webkitRelativePath || f.name;
+  // 原始选择保存在 picked 里，切换阶段时只重新过滤，不会把已选的文件丢掉
+  const setFiles = (list, fresh) => {
+    if (fresh) picked = [...list];
     const ok = accept();
-    files = [...list].filter(f => ok.some(e => f.name.toLowerCase().endsWith(e)) && !/(^|\/)(isim|_xmsgs|iseconfig)\//.test(f.webkitRelativePath || ''));
-    q('list').innerHTML = files.length ? `已选择 ${files.length} 个文件：` + files.slice(0, 40).map(f => esc(f.webkitRelativePath || f.name)).join('、') + (files.length > 40 ? '…' : '') : '';
+    files = picked.filter(f => ok.some(e => f.name.toLowerCase().endsWith(e)) && !/(^|\/)(isim|_xmsgs|iseconfig|xst|\.git)\//.test(relOf(f)));
+    const skipped = picked.length - files.length;
+    q('list').innerHTML = files.length
+      ? `已选择 ${files.length} 个文件：` + files.slice(0, 40).map(f => esc(relOf(f))).join('、') + (files.length > 40 ? '…' : '') + (skipped ? `<span class="faint">（另有 ${skipped} 个无关文件已忽略）</span>` : '')
+      : picked.length ? `<span class="status-WA">选中的 ${picked.length} 个文件里没有 ${ok.join(' / ')} 文件</span>` : '';
   };
-  q('pickFiles').onclick = e => { e.preventDefault(); q('files').accept = accept().join(','); q('files').click(); };
+  // 不设置 accept：部分 Windows 环境会把 .v 映射成别的文件类型，导致对话框里时有时无地看不到 .v 文件
+  q('pickFiles').onclick = e => { e.preventDefault(); q('files').click(); };
   q('pickDir').onclick = e => { e.preventDefault(); q('dir').click(); };
-  q('files').onchange = e => setFiles(e.target.files);
-  q('dir').onchange = e => setFiles(e.target.files);
+  const onPick = e => { setFiles(e.target.files, true); e.target.value = ''; };   // 清空，才能重复选择同一个文件
+  q('files').onchange = onPick;
+  q('dir').onchange = onPick;
+  // 拖入文件夹：逐层展开读取里面的文件
+  const readEntry = (entry, prefix) => new Promise(res => {
+    if (entry.isFile) entry.file(f => { f._rel = prefix + f.name; res([f]); }, () => res([]));
+    else if (entry.isDirectory) {
+      const reader = entry.createReader(), all = [];
+      const next = () => reader.readEntries(async batch => {
+        if (!batch.length) { const nested = await Promise.all(all.map(x => readEntry(x, prefix + entry.name + '/'))); res(nested.flat()); }
+        else { all.push(...batch); next(); }
+      }, () => res([]));
+      next();
+    } else res([]);
+  });
   const drop = q('drop');
   drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
-  drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); setFiles(e.dataTransfer.files); };
+  drop.ondragleave = e => { if (!drop.contains(e.relatedTarget)) drop.classList.remove('over'); };
+  drop.ondrop = async e => {
+    e.preventDefault(); drop.classList.remove('over');
+    const items = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (items.length) setFiles((await Promise.all(items.map(x => readEntry(x, '')))).flat(), true);
+    else setFiles(e.dataTransfer.files, true);
+  };
   drop.onclick = e => { if (e.target === drop) q('pickFiles').click(); };
   setMode(mode);
   return {
@@ -90,7 +116,7 @@ function sourcePicker(root, getStage) {
       q('pathInput').value = store.get(stageKey(), '');
       q('hint').textContent = getStage() === 'P3' ? 'P3 提交一个 Logisim .circ 文件' : '工程自带的 testbench 会被自动忽略';
       q('pathInput').placeholder = getStage() === 'P3' ? '例如 D:\\co\\p3\\CPU.circ' : '例如 D:\\co\\' + getStage().toLowerCase() + '\\my_cpu';
-      setFiles(files);
+      setFiles(picked);
     },
     async payload() {
       if (mode === 'path') {
@@ -102,13 +128,18 @@ function sourcePicker(root, getStage) {
       const out = [];
       for (const f of files) {
         const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(f); });
-        const rel = f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name;
+        const full = f._rel || f.webkitRelativePath || '';
+        const rel = full.includes('/') ? full.split('/').slice(1).join('/') : f.name;
         out.push({name: rel || f.name, data});
       }
       return {files: out};
     },
   };
 }
+
+// 文件没拖准落在页面别处时，不要让浏览器直接打开它
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
 
 /* ---------------- 题库 */
 const FIELD_BITS = {rs: 5, rt: 5, rd: 5, shamt: 5, sa: 5, base: 5, imm: 16, imm16: 16, offset: 16, offset16: 16, label: 16, target: 26, target26: 26, instr_index: 26};
@@ -174,6 +205,11 @@ function selectProblem(key) {
   judgePicker.refresh();
   fillBackendSelect($('#jBackend'));
   $('#jSubmit').onclick = submitJudge;
+  // 结果区跟着题目走：有上次的评测就显示它（还在评测的会接着刷新），没有就清空
+  clearInterval(S.poll); S.pollOwner = null;
+  const last = store.get('lastJob.' + key, null);
+  if (last) watchJob(last, $('#result'), p, {quiet: true});
+  else $('#result').innerHTML = '<div class="empty">提交后在这里查看逐点结果</div>';
 }
 async function submitJudge() {
   const p = S.problems[S.key]; const btn = $('#jSubmit');
@@ -192,24 +228,35 @@ async function submitJudge() {
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && $('#page-judge').classList.contains('on')) submitJudge(); });
 
 /* ---------------- 结果 */
-function watchJob(id, el, spec) {
+function watchJob(id, el, spec, opts = {}) {
   clearInterval(S.poll); S.sel = null;
-  el.innerHTML = '<div class="row"><span class="spin"></span> 已提交，等待评测…</div>';
-  el.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  // 每道题记住自己最近一次评测，切走再切回来还能看到
+  if (spec && spec.key && S.problems[spec.key] && el.id === 'result') store.set('lastJob.' + spec.key, id);
+  el.innerHTML = `<div class="row"><span class="spin"></span> ${opts.quiet ? '正在载入这道题上次的评测结果…' : '已提交，等待评测…'}</div>`;
+  if (!opts.quiet) el.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  const myPoll = {};
   const tick = async () => {
     let job;
-    try { job = await api('/api/jobs/' + id); } catch (e) { clearInterval(S.poll); el.innerHTML = `<div class="err-box">${esc(e.message)}</div>`; return; }
+    try { job = await api('/api/jobs/' + id); } catch (e) {
+      clearInterval(S.poll);
+      if (opts.quiet) { store.set('lastJob.' + spec.key, null); el.innerHTML = '<div class="empty">提交后在这里查看逐点结果（上次的评测记录已经不在了）</div>'; }
+      else el.innerHTML = `<div class="err-box">${esc(e.message)}</div>`;
+      return;
+    }
+    if (S.pollOwner !== myPoll) return;          // 已经切到别的题，丢弃迟到的结果
+    if (opts.quiet) job.quiet = true;   // 载入旧结果时不播音效、不弹字
     renderJob(el, job, spec);
     if (typeof cardJudgeTick === 'function') cardJudgeTick(job, el);
     if (job.state === 'done' || job.state === 'error' || job.restored) {
       clearInterval(S.poll);
-      if (job.state === 'done' && job.summary && job.kind !== 'custom' && !job.restored) {
+      if (job.state === 'done' && job.summary && job.kind !== 'custom' && !job.restored && !opts.quiet) {
         const prev = bestOf(job.problem);
         if (!prev || job.summary.passed > prev.passed) store.set('best.' + job.problem, {passed: job.summary.passed, total: job.summary.total});
         renderList();
       }
     }
   };
+  S.pollOwner = myPoll;
   tick(); S.poll = setInterval(tick, 700);
 }
 function renderJob(el, job, spec) {

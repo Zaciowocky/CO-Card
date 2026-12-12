@@ -598,7 +598,8 @@ setCardMode(store.get('cardMode', false), false);
 /* ---------------- Card Mode 下的题库评测：发牌动画、音效、结算弹字 */
 const JT = {job: null, seen: new Map()};
 function cardJudgeTick(job, el) {
-  if (JT.job !== job.id) { JT.job = job.id; JT.seen = new Map(); JT.done = false; JT.first = true; }
+  if (JT.job !== job.id) { JT.job = job.id; JT.seen = new Map(); JT.done = false; JT.first = true; JT.quietDone = job.quiet && (job.state === 'done' || job.state === 'error'); }
+  if (JT.quietDone) JT.done = true;
   const sum = job.summary || {};
   const results = (sum.results && sum.results.length ? sum.results : job.results) || [];
   let k = 0;

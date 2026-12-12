@@ -80,6 +80,9 @@ def rel(path, base):
     try:
         return Path(path).resolve().relative_to(Path(base).resolve()).as_posix()
     except ValueError:
+        parts = Path(path).parts
+        if "ise_src" in parts:          # ISE 用的原始字节镜像目录
+            return "/".join(parts[parts.index("ise_src") + 1:])
         return Path(path).name
 
 
@@ -208,6 +211,28 @@ def lint_text(file, text, global_names, modules, stage=None):
     return items
 
 
+def encoding_items(paths, base):
+    """原始编码提示：ISE 在中文 Windows 下按 GBK 打开源码。同类问题合并成一条。"""
+    from .sources import ENCODINGS
+    bom, utf8_cn = [], []
+    for path in paths:
+        encoding, has_cn, _ = ENCODINGS.get(str(Path(path).resolve()), (None, False, b""))
+        if encoding == "utf-8-bom":
+            bom.append(rel(path, base))
+        elif encoding == "utf-8" and has_cn:
+            utf8_cn.append(rel(path, base))
+    names = lambda xs: "、".join(xs[:6]) + (f" 等 {len(xs)} 个文件" if len(xs) > 6 else "")
+    items = []
+    if bom:
+        items.append(_item("warning", "static", bom[0], 1, "BOM", "带 UTF-8 BOM：" + names(bom),
+                           "部分 ISE 版本会在第 1 行报 Syntax error。建议另存为 GBK（ANSI）或“UTF-8 无 BOM”。"))
+    if utf8_cn:
+        items.append(_item("warning", "static", utf8_cn[0], 1, "UTF8_CHINESE", "UTF-8 编码且含中文：" + names(utf8_cn),
+                           "评测机能正常处理；但课上 ISE 按 GBK 打开，中文注释会显示成乱码，奇数个字节时还可能把行尾吞掉，"
+                           "让下一行代码变成注释（换行错误）。建议用记事本或 VS Code 另存为 GBK（ANSI）编码。"))
+    return items
+
+
 def lint_files(units, base, stage=None):
     base = Path(base)
     texts = {}
@@ -218,6 +243,7 @@ def lint_files(units, base, stage=None):
             pass
     modules, module_files = set(), {}
     items = []
+    items += encoding_items(list(texts), base)
     global_names = set()
     for path, text in texts.items():
         code = clean(text)

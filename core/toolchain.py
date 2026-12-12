@@ -186,7 +186,14 @@ def run_process(args, cwd, timeout, env=None):
         except subprocess.TimeoutExpired:
             out, err = "", ""
         raise subprocess.TimeoutExpired(proc.args, timeout, output=(out or "") + (err or ""))
-    return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
+    return subprocess.CompletedProcess(proc.args, proc.returncode, drop_noise(out), drop_noise(err))
+
+
+def drop_noise(text):
+    """去掉 Emscripten 的“Invalid UTF-8 leading byte”刷屏告警（源码已统一转成 UTF-8，残留的只是噪声）。"""
+    if not text or "Invalid UTF-8" not in text:
+        return text
+    return "\n".join(l for l in text.split("\n") if "Invalid UTF-8 leading byte" not in l)
 
 
 def kill_tree(proc):
@@ -347,6 +354,21 @@ def ise_fuse(work, sources, units, tb_path, top, defines, exe="judge_sim.exe", c
     work = Path(work)
     tb_copy = work / Path(tb_path).name
     shutil.copy2(tb_path, tb_copy)
+    # ISE 用原始字节编译（GBK 中文注释和课上 ISE 看到的一致）；Icarus 用转换成 UTF-8 的副本
+    from .sources import original_bytes
+    sources = Path(sources)
+    mirror = work / "ise_src"
+    mapped = []
+    for path in sorted(set(Path(u) for u in units) | set(sources.rglob("*.vh"))):
+        try:
+            target = mirror / path.relative_to(sources)
+        except ValueError:
+            target = mirror / path.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(original_bytes(path))
+        if path in set(Path(u) for u in units):
+            mapped.append(target)
+    units, sources = mapped, mirror
     prj = work / "judge.prj"
     lines = [f'verilog work "{Path(u).as_posix()}"' for u in units] + [f'verilog work "{tb_copy.as_posix()}"']
     prj.write_text("\n".join(lines) + "\n", encoding="utf-8")

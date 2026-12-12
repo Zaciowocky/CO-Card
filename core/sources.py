@@ -26,13 +26,45 @@ def strip_comments(text):
 
 
 def read_text(path):
-    data = Path(path).read_bytes()
-    for encoding in ("utf-8-sig", "gbk"):
+    return decode_source(Path(path).read_bytes())[0]
+
+
+def decode_source(data):
+    """返回 (文本, 编码)。ISE 在中文 Windows 下按 GBK 显示，同学的工程常是 GBK；也兼容 UTF-8（带或不带 BOM）。"""
+    if data.startswith(b"\xef\xbb\xbf"):
         try:
-            return data.decode(encoding)
+            return data[3:].decode("utf-8"), "utf-8-bom"
         except UnicodeDecodeError:
             pass
-    return data.decode("utf-8", errors="replace")
+    for encoding in ("utf-8", "gbk"):
+        try:
+            return data.decode(encoding), encoding
+        except UnicodeDecodeError:
+            pass
+    return data.decode("gb18030", errors="replace"), "gbk"
+
+
+def original_bytes(path):
+    """评测副本转换前的原始内容（ISE 要看到和课上一样的 GBK 字节）。"""
+    info = ENCODINGS.get(str(Path(path).resolve()))
+    return info[2] if info else Path(path).read_bytes()
+
+
+# 评测副本的原始编码：{副本绝对路径: (编码, 是否含中文, 原始字节)}，供兼容检查提示和 ISE 编译使用
+ENCODINGS = {}
+
+
+def normalize_copy(path):
+    """把评测用的副本统一成 UTF-8 + LF。随包 Icarus 按 UTF-8 读取源码，GBK 中文注释若不转换，
+    会被当成非法字节替换掉，连带吞掉换行，导致下一行代码被当成注释（“换行错误”）。原工程文件不改动。"""
+    path = Path(path)
+    data = path.read_bytes()
+    text, encoding = decode_source(data)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    ENCODINGS[str(path.resolve())] = (encoding, bool(re.search(r"[^\x00-\x7f]", text)), data)
+    new = text.encode("utf-8")
+    if new != data:
+        path.write_bytes(new)
 
 
 def extract_zip(source, dest, limit=20 * 1024 * 1024):
@@ -106,6 +138,8 @@ def prepare_sources(stage, source, dest):
                     skip_dirs.append(root / rel.parts[0])
             skip_dirs = sorted(set(skip_dirs))
             ignored += [d.relative_to(dest).as_posix() + "/（子目录里另有 mips.v，已跳过）" for d in skip_dirs]
+    for path in sorted(list(dest.rglob("*.v")) + list(dest.rglob("*.vh"))):
+        normalize_copy(path)
     for path in sorted(dest.rglob("*.v")):
         if any(d == path.parent or d in path.parents for d in skip_dirs):
             continue

@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, str(ROOT))
 from core import toolchain, custom, hazard, instgen, userprob, wave as wave_mod, shrink as shrink_mod, endless as endless_mod, diagnose as diag_mod, check as check_mod  # noqa: E402
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 APP = "CO Card"
 
 

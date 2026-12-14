@@ -4,7 +4,7 @@ from isa import Program,MASK
 from reference import reference,hx
 ROOT=Path(__file__).resolve().parents[1]
 sys.stdout.reconfigure(encoding='utf-8')
-NAMES={'Q01':'syscall','Q02':'teq','Q03':'tltiu','Q04':'kernel_space','Q05':'privileged_instruction','Q06':'EBase','Q07':'withdraw','Q08':'Watch','Q09':'Memory_Limitation','Q10':'monitor','Q11':'Integer_Overflow'}
+NAMES={'Q01':'syscall','Q02':'teq','Q03':'tltiu','Q04':'kernel_space','Q05':'privileged_instruction','Q06':'EBase','Q07':'withdraw','Q08':'Watch','Q09':'Memory_Limitation','Q10':'monitor','Q11':'Integer_Overflow','Q12':'Bad_Flash','Q13':'Write_Protect'}
 
 def warmup(p,seed,memory=True,count=32):
     rng=random.Random(seed)
@@ -23,7 +23,7 @@ def fault(p,name,args,slot=0):
     if slot:p.emit('beq' if slot==1 else 'bne',0,0,cont)
     at=p.focus(name,*args)
     p.emit('mtlo',20);p.emit('ori',17,0,(idx&65535)^0x5a5a)
-    if getattr(p,'topic','BASE') not in ('Q07','Q09','Q10'):p.emit('sw',20,0x2e80,0)
+    if getattr(p,'topic','BASE') not in ('Q07','Q09','Q10','Q13'):p.emit('sw',20,0x2e80,0)
     p.label(cont);p.emit('mflo',16)
     return at
 
@@ -41,7 +41,12 @@ def tail(p,q):
     elif q=='Q11':p.cp(18,0)
     for a in (0x100,0x104,0x2ffc):p.emit('lw',15,a,0)
     p.emit('mfhi',13);p.emit('mflo',14)
-    if q in ('Q07','Q08','Q09','Q10','Q11'):
+    if q=='Q12':
+        for a in (0,4,8,0x1c,0x20,0x3c):p.emit('lw',15,a,0)
+    if q=='Q13':
+        p.emit('mfc0',18,18)
+        for a in (0x100,0x500,0xc00,0x2ffc):p.emit('lw',15,a,0)
+    if q in ('Q07','Q08','Q09','Q10','Q11','Q12'):
         for n in (18,19):p.emit('mfc0',18,n)
     for n in (1,2,3,4,8,16,17):p.emit('or',18,n,0)
 
@@ -374,6 +379,141 @@ def topic(q,n):
         enabled=ctrl&1 and ctrl&(4 if op=='sub' else 2);bad=enabled and (not -(1<<31)<=full<(1<<31) or abs(signed(v))>bound)
         c['expected_codes']=[12] if bad else []
         c['title']=f'{op} a={a&MASK:08x} b={b&MASK:08x} 开关{ctrl:x} 阈值{bound}'
+    elif q=='Q12':
+        # DM 前 16 个字为劣质闪存：CP0[18]/[19] 每 4 位是一个字的写入计数，计数为 15 即损坏。
+        def mark(word,count,reg=19):  # 用 mtc0 直接改写某个字的计数（其余字计数保持 0）
+            p.cp(18 if word<8 else 19,count<<((word%8)*4),reg)
+        p.li(2,0x11223344);p.li(3,0x00000005)
+        if k==0:
+            p.emit('sw',2,0,0);p.emit('lw',4,0,0);p.emit('mfc0',5,18)
+            fault(p,'sw',(3,0,0));c['title']='写一次：计数加 1，读回原值';c['expected_codes']=[]
+        elif k==1:
+            for i in range(15):p.li(2,0x100+i);p.emit('sw',2,8,0)
+            p.emit('lw',4,8,0);p.emit('mfc0',5,18)
+            fault(p,'sw',(3,8,0));c['title']='连写 15 次后读到 deadbeef，第 16 次写报 AdES';c['expected_codes']=[5]
+        elif k==2:
+            p.emit('sw',3,4,0);mark(1,15,1);p.emit('lw',8,4,0)
+            mark(1,5,1);fault(p,'lw',(8,4,0));c['title']='题面样例：mtc0 标坏后读 deadbeef，翻新后读回原值';c['expected_codes']=[]
+        elif k in (3,4,5,6):
+            mark(0,15);off=[2,0,2,3][k-3];op=['lb','lh','lh','lb'][k-3]
+            fault(p,op,(4,off,0));c['title']=f'{op} {off}($0)：从 deadbeef 截取并符号扩展';c['expected_codes']=[]
+        elif k==7:
+            for i in range(3):p.emit('sb',2,12+i,0)
+            p.emit('mfc0',5,18);fault(p,'sb',(2,15,0));c['title']='sb 也计入所在字的写入次数';c['expected_codes']=[]
+        elif k==8:
+            mark(3,15);fault(p,'sh',(2,14,0),k%3);c['title']='sh 写已损坏的字报 AdES';c['expected_codes']=[5]
+        elif k==9:
+            mark(5,15);fault(p,'sb',(2,0x15,0),k%3);c['title']='sb 写已损坏的字报 AdES（延迟槽）';c['expected_codes']=[5]
+        elif k==10:
+            mark(8,15);p.emit('lw',4,0x20,0);p.emit('lw',5,0x24,0)
+            fault(p,'sw',(2,0x20,0),k%3);c['title']='cp0_hi[3:0] 对应第 8 个字 0x20';c['expected_codes']=[5]
+        elif k==11:
+            mark(15,15);p.emit('lw',4,0x3c,0);p.emit('lh',5,0x3e,0)
+            fault(p,'sw',(2,0x40,0));c['title']='cp0_hi[31:28] 对应 0x3c；0x40 不是闪存';c['expected_codes']=[]
+        elif k==12:
+            for i in range(20):p.emit('sw',2,0x40,0)
+            p.emit('mfc0',5,18);p.emit('mfc0',6,19);fault(p,'lw',(4,0x40,0));c['title']='闪存之外的地址不计数';c['expected_codes']=[]
+        elif k==13:
+            mark(0,15);p.li(1,1);fault(p,'lw',(4,0,1));c['title']='损坏的字非对齐 lw 仍报 AdEL';c['expected_codes']=[4]
+        elif k==14:
+            mark(0,15);p.li(1,0x7fffffff);fault(p,'sw',(2,1,1));c['title']='地址计算溢出优先报原有的 AdES';c['expected_codes']=[5]
+        elif k==15:
+            mark(2,14);fault(p,'sw',(2,8,0));p.emit('lw',4,8,0);p.emit('mfc0',5,18)
+            c['title']='计数 14 再写一次：写入成功并变成损坏';c['expected_codes']=[]
+        elif k==16:
+            p.emit('sw',2,0,0);mark(0,15);mark(0,0);fault(p,'sw',(3,0,0));p.emit('lw',4,0,0);p.emit('mfc0',5,18)
+            c['title']='翻新后可以继续写，计数从 mtc0 的值继续';c['expected_codes']=[]
+        elif k==17:
+            p.cp(18,0xffffffff);p.cp(19,0xffffffff)
+            for a in (0,0x1c,0x20,0x3c):p.emit('lw',4,a,0)
+            fault(p,'sh',(2,0x30,0),2);c['title']='全部标坏：16 个字都读到 deadbeef，写报 AdES';c['expected_codes']=[5]
+        elif k==18:
+            p.emit('sw',2,4,0);p.li(1,0xf0);p.emit('mtc0',1,18);at=fault(p,'lw',(4,4,0))
+            c['title']='mtc0 后紧跟 lw（CP0 冒险）';c['expected_codes']=[]
+        elif k==19:
+            at=fault(p,'sw',(2,0x24,0));p.emit('mfc0',5,19);p.emit('mfc0',6,19)
+            c['title']='sw 后紧跟 mfc0 读计数（计数冒险）';c['expected_codes']=[]
+        elif k==20:
+            mark(1,14);p.emit('sw',2,4,0);p.emit('lw',4,4,0);fault(p,'sw',(3,4,0))
+            c['title']='写到 15 后紧跟 lw 读到 deadbeef，再写报 AdES';c['expected_codes']=[5]
+        elif k==21:
+            p.cp(12,0x1001);at=p.focus('sw',2,0x10,0);irq(c,at);p.emit('mfc0',5,18);p.emit('lw',4,0x10,0)
+            c['title']='被中断的 sw 不计数，返回后重新执行';c['expected_codes']=[0]
+        elif k==22:
+            mark(6,15);p.cp(12,0x1001);at=fault(p,'sw',(2,0x18,0));irq(c,at)
+            c['title']='中断与损坏写在同一条指令上：先响应中断';c['expected_codes']=[0,5]
+        else:
+            p.emit('sw',2,0,0);p.emit('sh',3,0x22,0);p.emit('sb',3,0x3f,0);p.cp(19,0x0000000e)
+            fault(p,'sb',(2,0x21,0),1);c['title']='两个寄存器交叉写入，mfc0 读回计数';c['expected_codes']=[]
+    elif q=='Q13':
+        # DM 0x0000~0x2fff 顺序分 12 页（每页 0x400 字节），CP0[18][11:0] 为 1 的页禁止写入，写则 ExcCode=20。
+        wp=lambda m:p.cp(18,m)
+        p.li(2,0x13572468);p.li(3,0x0000abcd)
+        if k==0:
+            p.emit('mfc0',5,18);fault(p,'sw',(2,0x100,0));p.emit('lw',4,0x100,0)
+            c['title']='复位后不保护：sw 正常写入';c['expected_codes']=[]
+        elif k in (1,2,3):
+            op=['sw','sh','sb'][k-1];wp(1);fault(p,op,(2,0x102 if op=='sb' else 0x100,0));p.emit('lw',4,0x100,0)
+            c['title']=f'{op} 写受保护的第 0 页：Trap(20)，内容不变';c['expected_codes']=[20]
+        elif k==4:
+            wp(1<<3);p.emit('sw',2,0x800,0);p.emit('sw',2,0x1000,0);fault(p,'sw',(3,0xc04,0));p.emit('lw',4,0xc04,0)
+            c['title']='只保护第 3 页：第 2、4 页照常写，第 3 页报错';c['expected_codes']=[20]
+        elif k==5:
+            wp(1<<1);p.emit('sw',2,0x3fc,0);fault(p,'sb',(3,0x400,0));p.emit('lw',4,0x3fc,0);p.emit('lw',5,0x400,0)
+            c['title']='页边界：0x3fc 属于第 0 页，0x400 属于第 1 页';c['expected_codes']=[20]
+        elif k==6:
+            wp(1<<11);fault(p,'sw',(2,0x2ffc,0));p.emit('lw',4,0x2ffc,0)
+            c['title']='最后一页（第 11 页，0x2c00~0x2fff）';c['expected_codes']=[20]
+        elif k==7:
+            p.li(1,0xffffffff);p.emit('mtc0',1,18);p.emit('mfc0',5,18);fault(p,'lw',(4,0x100,0))
+            c['title']='mtc0 写全 1：[31:12] 不写入，读回 0x00000fff；读不受影响';c['expected_codes']=[]
+        elif k==8:
+            wp(0xfffff000);p.emit('mfc0',5,18);fault(p,'sw',(2,0x100,0));p.emit('lw',4,0x100,0)
+            c['title']='只写高位：读回 0，所有页都可写';c['expected_codes']=[]
+        elif k==9:
+            wp(0xfff);p.emit('lw',4,0x200,0);p.emit('lh',5,0x602,0);fault(p,'lb',(6,0x2e81,0))
+            c['title']='全部保护时 lw/lh/lb 仍然正常';c['expected_codes']=[]
+        elif k==10:
+            wp(1);fault(p,'sw',(2,0x102,0))
+            c['title']='非对齐写受保护页：先报原有的 AdES(5)';c['expected_codes']=[5]
+        elif k==11:
+            wp(1);p.li(1,0x7fffffff);fault(p,'sw',(2,1,1))
+            c['title']='地址计算溢出：先报原有的 AdES(5)';c['expected_codes']=[5]
+        elif k==12:
+            wp(0xfff);fault(p,'sw',(2,0x3000,0))
+            c['title']='DM 之外（0x3000）按原规则报 AdES(5)';c['expected_codes']=[5]
+        elif k==13:
+            wp(0xfff);fault(p,'sw',(0,0x7f20,0))
+            c['title']='全部保护时写 0x7f20 不受影响（不是 DM）';c['expected_codes']=[]
+        elif k in (14,15):
+            wp(1<<2);fault(p,'sh',(2,0x80a,0),k-13)
+            c['title']='受保护的写在延迟槽里：'+['成立分支','不成立分支'][k-14];c['expected_codes']=[20]
+        elif k==16:
+            p.li(1,1<<4);p.emit('mtc0',1,18);fault(p,'sw',(2,0x1004,0))
+            c['title']='mtc0 改保护位后紧跟 sw（CP0 冒险）';c['expected_codes']=[20]
+        elif k==17:
+            p.emit('sw',2,0x1400,0);wp(1<<5);fault(p,'sw',(3,0x1400,0));p.emit('lw',4,0x1400,0)
+            c['title']='先写后保护：保护后的写被忽略，读到原值';c['expected_codes']=[20]
+        elif k==18:
+            wp(1<<6);wp(0);fault(p,'sw',(2,0x1800,0));p.emit('lw',4,0x1800,0)
+            c['title']='解除保护后可以再写';c['expected_codes']=[]
+        elif k==19:
+            wp(1<<7);p.cp(12,0x1001);at=fault(p,'sw',(2,0x1c00,0));irq(c,at)
+            c['title']='中断与受保护的写在同一条指令：先响应中断，返回后报 Trap';c['expected_codes']=[0,20]
+        elif k==20:
+            wp(1<<8);p.li(6,0x2000);p.emit('addi',6,6,0x10);fault(p,'sw',(2,0,6))
+            c['title']='地址由前一条指令算出（转发）后写受保护页';c['expected_codes']=[20]
+        elif k==21:
+            wp(0xa5a);codes=[]
+            for pg in (1,2,5,9,10):
+                fault(p,'sb',(2,pg*0x400+0x13,0));codes.append(20 if (0xa5a>>pg)&1 else None)
+            c['title']='保护位 0xa5a：逐页写一次';c['expected_codes']=[x for x in codes if x]
+        elif k==22:
+            wp(1<<9);p.emit('lw',4,0x2400,0);fault(p,'sw',(4,0x2404,0));p.emit('mfc0',5,18)
+            c['title']='lw 后紧跟 sw 同页：Trap 且不写入';c['expected_codes']=[20]
+        else:
+            wp(1<<10);p.emit('mult',2,3);fault(p,'sw',(2,0x2800,0));p.emit('mflo',5)
+            c['title']='乘法进行中写受保护页：Trap 不影响 HI/LO';c['expected_codes']=[20]
     tail(p,q);p.finish();p.handler(q)
     if q=='Q06' and c['extra_handler']!=0x4180:p.handler(q,c['extra_handler'],'_alt')
     return p,c
@@ -416,5 +556,5 @@ def main():
             p,c=topic(q,n);out.append(save(p,c))
     write_json(ROOT/'raw_cases.json',out)
     write_json(ROOT/'problems.json',{'BASE':{'name':'P7基本CPU强测','count':224},**{q:{'name':name,'count':24} for q,name in NAMES.items()}})
-    print(f'Generated {len(out)} cases: 224 BASE + 11*24; exact={sum(x["oracle_mode"]=="exact" for x in out)} timer_contract={sum(x["oracle_mode"]=="timer_contract" for x in out)}',flush=True)
+    print(f'Generated {len(out)} cases: 224 BASE + {len(NAMES)}*24; exact={sum(x["oracle_mode"]=="exact" for x in out)} timer_contract={sum(x["oracle_mode"]=="timer_contract" for x in out)}',flush=True)
 if __name__=='__main__':main()

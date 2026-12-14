@@ -12349,5 +12349,1024 @@
         "oracle_mode": "exact"
       }
     ]
+  },
+  "Q12": {
+    "id": "Q12",
+    "name": "Bad_Flash",
+    "format": "沿用原有指令格式",
+    "encoding_bits": null,
+    "encoding_note": "不增加指令。DM 前 64 字节（0x0000–0x003f，共 16 个字）改为劣质闪存；新增 CP0 18 号 cp0_lo、19 号 cp0_hi，均为 32 位，允许 mfc0、mtc0 读写。",
+    "original_bits": null,
+    "original": null,
+    "kind": "custom",
+    "description": "DM 的前 64 个字节（0x0000_0000 ~ 0x0000_003f，共 16 个字）变成劣质闪存。每个字读的次数不限，但写的次数有限：\ncp0_lo（18 号）按 4 位一组记录第 0~7 个字的写入次数，cp0_lo[3:0] 对应 0x00~0x03，cp0_lo[7:4] 对应 0x04~0x07，依此类推；cp0_hi（19 号）同样记录第 8~15 个字，cp0_hi[3:0] 对应 0x20~0x23。\n对闪存字的每一次成功写入（sw、sh、sb 都算，写一个字节也算一次）使该字的计数加 1。计数达到 15 时该字即视为损坏：\n· 读已损坏的字时，把整个字的内容视作 0xdeadbeef；lw 读到 0xdeadbeef，lh、lb 从 0xdeadbeef 中截取对应的半字或字节再符号扩展（例如第 0 个字损坏时 lb $t0, 2($0) 得到 0xffffffad）。\n· 再写已损坏的字报 AdES（ExcCode = 5），不写入、不计数。前提是这条指令没有其他异常（地址未对齐、地址计算溢出等仍按原规则优先）。\n两个计数寄存器可以用 mfc0 读、用 mtc0 改写。mtc0 只是改计数（“翻新”），不改变闪存里实际存的数据：把计数改回 15 以下后再读，读到的是原来写进去的值。",
+    "rtl": "wire flash = (addr[31:6] == 26'd0);        // 0x0000_0000 ~ 0x0000_003f\nwire [3:0] idx = addr[5:2];                  // 第几个字\nwire [31:0] cnt_reg = idx[3] ? CP0[19] : CP0[18];\nwire [3:0]  cnt = cnt_reg[{idx[2:0], 2'b00} +: 4];\nwire worn = flash && (cnt == 4'hf);\n\n// 读：损坏的字按 0xdeadbeef 参与 lb/lh/lw 的截取与扩展\nwire [31:0] word = worn ? 32'hdeadbeef : dm_word;\n\n// 写：只有在没有其他异常时检查损坏\nif (ExcCode == 5'd0 && is_store && worn) ExcCode = 5'd5;\n\n// 写入提交时（不发生异常/中断的那一拍）\nif (store_commit && flash) cnt <= cnt + 4'd1;   // 写回到 CP0[18]/CP0[19] 的对应 4 位",
+    "other": "题面样例里的 sw/lw 1($0) 地址未对齐，这里按 cp0_lo[7:4] 理解为第 1 个字（地址 4）。被中断或被异常取消的写不计数；mtc0 写 18/19 号是整个 32 位直接写入，复位时两个寄存器为 0。\n注意 mtc0 改计数和紧随其后的访存之间、写闪存和紧随其后的 mfc0 之间都有数据相关。",
+    "source": "2026 课上 P7（12 月上周考题回忆）",
+    "stage": "P7",
+    "group": "exam",
+    "path": "tests/01_课上考试P7/Q12",
+    "cases": [
+      {
+        "id": "Q12-01",
+        "label": "01",
+        "title": "写一次：计数加 1，读回原值",
+        "cycles": 12000,
+        "finish_pc": "000031b0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_71": "0000313c",
+          "finish": "000031b0",
+          "halt": "000031b4",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-02",
+        "label": "02",
+        "title": "连写 15 次后读到 deadbeef，第 16 次写报 AdES",
+        "cycles": 12000,
+        "finish_pc": "00003280",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_123": "0000320c",
+          "finish": "00003280",
+          "halt": "00003284",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-03",
+        "label": "03",
+        "title": "题面样例：mtc0 标坏后读 deadbeef，翻新后读回原值",
+        "cycles": 12000,
+        "finish_pc": "000031e4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_84": "00003170",
+          "finish": "000031e4",
+          "halt": "000031e8",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-04",
+        "label": "04",
+        "title": "lb 2($0)：从 deadbeef 截取并符号扩展",
+        "cycles": 12000,
+        "finish_pc": "000031c8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_77": "00003154",
+          "finish": "000031c8",
+          "halt": "000031cc",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-05",
+        "label": "05",
+        "title": "lh 0($0)：从 deadbeef 截取并符号扩展",
+        "cycles": 12000,
+        "finish_pc": "000031b8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_73": "00003144",
+          "finish": "000031b8",
+          "halt": "000031bc",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-06",
+        "label": "06",
+        "title": "lh 2($0)：从 deadbeef 截取并符号扩展",
+        "cycles": 12000,
+        "finish_pc": "000031c0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_75": "0000314c",
+          "finish": "000031c0",
+          "halt": "000031c4",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-07",
+        "label": "07",
+        "title": "lb 3($0)：从 deadbeef 截取并符号扩展",
+        "cycles": 12000,
+        "finish_pc": "000031b0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_71": "0000313c",
+          "finish": "000031b0",
+          "halt": "000031b4",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-08",
+        "label": "08",
+        "title": "sb 也计入所在字的写入次数",
+        "cycles": 12000,
+        "finish_pc": "000031bc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_74": "00003148",
+          "finish": "000031bc",
+          "halt": "000031c0",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-09",
+        "label": "09",
+        "title": "sh 写已损坏的字报 AdES",
+        "cycles": 12000,
+        "finish_pc": "000031bc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_73": "00003148",
+          "finish": "000031bc",
+          "halt": "000031c0",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-10",
+        "label": "10",
+        "title": "sb 写已损坏的字报 AdES（延迟槽）",
+        "cycles": 12000,
+        "finish_pc": "000031c8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_77": "00003154",
+          "finish": "000031c8",
+          "halt": "000031cc",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-11",
+        "label": "11",
+        "title": "cp0_hi[3:0] 对应第 8 个字 0x20",
+        "cycles": 12000,
+        "finish_pc": "000031e4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_83": "00003170",
+          "finish": "000031e4",
+          "halt": "000031e8",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-12",
+        "label": "12",
+        "title": "cp0_hi[31:28] 对应 0x3c；0x40 不是闪存",
+        "cycles": 12000,
+        "finish_pc": "000031c0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_75": "0000314c",
+          "finish": "000031c0",
+          "halt": "000031c4",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-13",
+        "label": "13",
+        "title": "闪存之外的地址不计数",
+        "cycles": 12000,
+        "finish_pc": "0000321c",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_98": "000031a8",
+          "finish": "0000321c",
+          "halt": "00003220",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-14",
+        "label": "14",
+        "title": "损坏的字非对齐 lw 仍报 AdEL",
+        "cycles": 12000,
+        "finish_pc": "000031b8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_73": "00003144",
+          "finish": "000031b8",
+          "halt": "000031bc",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-15",
+        "label": "15",
+        "title": "地址计算溢出优先报原有的 AdES",
+        "cycles": 12000,
+        "finish_pc": "000031c0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_75": "0000314c",
+          "finish": "000031c0",
+          "halt": "000031c4",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-16",
+        "label": "16",
+        "title": "计数 14 再写一次：写入成功并变成损坏",
+        "cycles": 12000,
+        "finish_pc": "000031c0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_73": "00003144",
+          "finish": "000031c0",
+          "halt": "000031c4",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-17",
+        "label": "17",
+        "title": "翻新后可以继续写，计数从 mtc0 的值继续",
+        "cycles": 12000,
+        "finish_pc": "000031f0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_85": "00003174",
+          "finish": "000031f0",
+          "halt": "000031f4",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-18",
+        "label": "18",
+        "title": "全部标坏：16 个字都读到 deadbeef，写报 AdES",
+        "cycles": 12000,
+        "finish_pc": "000031e8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_84": "00003174",
+          "finish": "000031e8",
+          "halt": "000031ec",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-19",
+        "label": "19",
+        "title": "mtc0 后紧跟 lw（CP0 冒险）",
+        "cycles": 12000,
+        "finish_pc": "000031bc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_74": "00003148",
+          "finish": "000031bc",
+          "halt": "000031c0",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-20",
+        "label": "20",
+        "title": "sw 后紧跟 mfc0 读计数（计数冒险）",
+        "cycles": 12000,
+        "finish_pc": "000031cc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_76": "00003150",
+          "finish": "000031cc",
+          "halt": "000031d0",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-21",
+        "label": "21",
+        "title": "写到 15 后紧跟 lw 读到 deadbeef，再写报 AdES",
+        "cycles": 12000,
+        "finish_pc": "000031b8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_73": "00003144",
+          "finish": "000031b8",
+          "halt": "000031bc",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-22",
+        "label": "22",
+        "title": "被中断的 sw 不计数，返回后重新执行",
+        "cycles": 12000,
+        "finish_pc": "000031a0",
+        "interrupts": [
+          {
+            "target_pc": "00003124",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          }
+        ],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "finish": "000031a0",
+          "halt": "000031a4",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-23",
+        "label": "23",
+        "title": "中断与损坏写在同一条指令上：先响应中断",
+        "cycles": 12000,
+        "finish_pc": "000031c4",
+        "interrupts": [
+          {
+            "target_pc": "00003140",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          }
+        ],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_76": "00003150",
+          "finish": "000031c4",
+          "halt": "000031c8",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q12-24",
+        "label": "24",
+        "title": "两个寄存器交叉写入，mfc0 读回计数",
+        "cycles": 12000,
+        "finish_pc": "000031d8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_80": "00003164",
+          "finish": "000031d8",
+          "halt": "000031dc",
+          "handler": "00004180",
+          "sync": "000041b0",
+          "return": "000041b4"
+        },
+        "oracle_mode": "exact"
+      }
+    ]
+  },
+  "Q13": {
+    "id": "Q13",
+    "name": "Write_Protect",
+    "format": "沿用原有指令格式",
+    "encoding_bits": null,
+    "encoding_note": "不增加指令。新增 CP0 18 号寄存器 WriteProtect，可以用 mfc0、mtc0 读写。",
+    "original_bits": null,
+    "original": null,
+    "kind": "custom",
+    "description": "把 DM（0x0000_0000 ~ 0x0000_2fff）按地址顺序分成 12 页，每页 0x400 字节（1 KB），编号 0~11：第 k 页是 k×0x400 ~ k×0x400+0x3ff。\n新增 CP0[18] WriteProtect，可以用 mfc0 读、mtc0 写：[11:0] 每一位对应一页，为 1 表示这一页受保护、不能写入，为 0 不保护；[31:12] 读出恒为 0，mtc0 时不写入。复位时为 0。\n对 sw、sh、sb：如果按基础 CPU 的规则这条指令不产生异常，但它要写的位置落在受保护的页里，则产生 Trap 异常（ExcCode = 20），并忽略这条指令（不写入 DM）。\n读指令（lw、lh、lb）不受影响；写 DM 以外的地址（计时器、0x7f20 等）也不受影响。",
+    "rtl": "wire [3:0] page = addr[13:10];                  // 0 ~ 11\nwire is_dm = (addr < 32'h3000);\nwire protected = is_dm && CP0[18][page];\n\n// 只有在没有其他异常时才检查写保护\nif (ExcCode == 5'd0 && is_store && protected)\n    ExcCode = 5'd20;                             // Trap，store 不写入\n\n// mtc0 写 18 号：只保留低 12 位\nif (mtc0 && rd == 18) CP0[18] <= {20'b0, GPR[rt][11:0]};",
+    "other": "sw/sh/sb 都是对齐访问，不会跨页，所以只看地址所在的那一页。地址未对齐、地址计算溢出、超出 DM 范围等原有异常优先（仍报 AdES，ExcCode = 5）。\n中断和受保护的写落在同一条指令上时，先响应中断；返回后这条指令再执行，才报 Trap。被 Trap 的指令在延迟槽里时 BD 置 1、EPC 指向跳转指令。\n注意 mtc0 改保护位和紧随其后的 store 之间有数据相关。",
+    "source": "2026 课上 P7（12 月考题回忆）",
+    "stage": "P7",
+    "group": "exam",
+    "path": "tests/01_课上考试P7/Q13",
+    "cases": [
+      {
+        "id": "Q13-01",
+        "label": "01",
+        "title": "复位后不保护：sw 正常写入",
+        "cycles": 12000,
+        "finish_pc": "00003194",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_67": "00003128",
+          "finish": "00003194",
+          "halt": "00003198",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-02",
+        "label": "02",
+        "title": "sw 写受保护的第 0 页：Trap(20)，内容不变",
+        "cycles": 12000,
+        "finish_pc": "000031c4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_79": "00003158",
+          "finish": "000031c4",
+          "halt": "000031c8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-03",
+        "label": "03",
+        "title": "sh 写受保护的第 0 页：Trap(20)，内容不变",
+        "cycles": 12000,
+        "finish_pc": "000031ac",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_73": "00003140",
+          "finish": "000031ac",
+          "halt": "000031b0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-04",
+        "label": "04",
+        "title": "sb 写受保护的第 0 页：Trap(20)，内容不变",
+        "cycles": 12000,
+        "finish_pc": "000031b4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_75": "00003148",
+          "finish": "000031b4",
+          "halt": "000031b8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-05",
+        "label": "05",
+        "title": "只保护第 3 页：第 2、4 页照常写，第 3 页报错",
+        "cycles": 12000,
+        "finish_pc": "000031ac",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_73": "00003140",
+          "finish": "000031ac",
+          "halt": "000031b0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-06",
+        "label": "06",
+        "title": "页边界：0x3fc 属于第 0 页，0x400 属于第 1 页",
+        "cycles": 12000,
+        "finish_pc": "0000319c",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_68": "0000312c",
+          "finish": "0000319c",
+          "halt": "000031a0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-07",
+        "label": "07",
+        "title": "最后一页（第 11 页，0x2c00~0x2fff）",
+        "cycles": 12000,
+        "finish_pc": "000031b4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_75": "00003148",
+          "finish": "000031b4",
+          "halt": "000031b8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-08",
+        "label": "08",
+        "title": "mtc0 写全 1：[31:12] 不写入，读回 0x00000fff；读不受影响",
+        "cycles": 12000,
+        "finish_pc": "000031a4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_72": "0000313c",
+          "finish": "000031a4",
+          "halt": "000031a8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-09",
+        "label": "09",
+        "title": "只写高位：读回 0，所有页都可写",
+        "cycles": 12000,
+        "finish_pc": "000031a8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_72": "0000313c",
+          "finish": "000031a8",
+          "halt": "000031ac",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-10",
+        "label": "10",
+        "title": "全部保护时 lw/lh/lb 仍然正常",
+        "cycles": 12000,
+        "finish_pc": "000031d0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_83": "00003168",
+          "finish": "000031d0",
+          "halt": "000031d4",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-11",
+        "label": "11",
+        "title": "非对齐写受保护页：先报原有的 AdES(5)",
+        "cycles": 12000,
+        "finish_pc": "000031c8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_81": "00003160",
+          "finish": "000031c8",
+          "halt": "000031cc",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-12",
+        "label": "12",
+        "title": "地址计算溢出：先报原有的 AdES(5)",
+        "cycles": 12000,
+        "finish_pc": "000031b8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_77": "00003150",
+          "finish": "000031b8",
+          "halt": "000031bc",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-13",
+        "label": "13",
+        "title": "DM 之外（0x3000）按原规则报 AdES(5)",
+        "cycles": 12000,
+        "finish_pc": "000031b8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_77": "00003150",
+          "finish": "000031b8",
+          "halt": "000031bc",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-14",
+        "label": "14",
+        "title": "全部保护时写 0x7f20 不受影响（不是 DM）",
+        "cycles": 12000,
+        "finish_pc": "000031b8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_77": "00003150",
+          "finish": "000031b8",
+          "halt": "000031bc",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-15",
+        "label": "15",
+        "title": "受保护的写在延迟槽里：成立分支",
+        "cycles": 12000,
+        "finish_pc": "000031b4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_75": "0000314c",
+          "finish": "000031b4",
+          "halt": "000031b8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-16",
+        "label": "16",
+        "title": "受保护的写在延迟槽里：不成立分支",
+        "cycles": 12000,
+        "finish_pc": "000031ac",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_73": "00003144",
+          "finish": "000031ac",
+          "halt": "000031b0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-17",
+        "label": "17",
+        "title": "mtc0 改保护位后紧跟 sw（CP0 冒险）",
+        "cycles": 12000,
+        "finish_pc": "000031d0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_83": "00003168",
+          "finish": "000031d0",
+          "halt": "000031d4",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-18",
+        "label": "18",
+        "title": "先写后保护：保护后的写被忽略，读到原值",
+        "cycles": 12000,
+        "finish_pc": "000031b8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_76": "0000314c",
+          "finish": "000031b8",
+          "halt": "000031bc",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-19",
+        "label": "19",
+        "title": "解除保护后可以再写",
+        "cycles": 12000,
+        "finish_pc": "000031d0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_82": "00003164",
+          "finish": "000031d0",
+          "halt": "000031d4",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-20",
+        "label": "20",
+        "title": "中断与受保护的写在同一条指令：先响应中断，返回后报 Trap",
+        "cycles": 12000,
+        "finish_pc": "000031b4",
+        "interrupts": [
+          {
+            "target_pc": "00003140",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          }
+        ],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_76": "0000314c",
+          "finish": "000031b4",
+          "halt": "000031b8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-21",
+        "label": "21",
+        "title": "地址由前一条指令算出（转发）后写受保护页",
+        "cycles": 12000,
+        "finish_pc": "000031a4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_72": "0000313c",
+          "finish": "000031a4",
+          "halt": "000031a8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-22",
+        "label": "22",
+        "title": "保护位 0xa5a：逐页写一次",
+        "cycles": 12000,
+        "finish_pc": "00003230",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_75": "00003148",
+          "resume_83": "00003168",
+          "resume_91": "00003188",
+          "resume_99": "000031a8",
+          "resume_107": "000031c8",
+          "finish": "00003230",
+          "halt": "00003234",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-23",
+        "label": "23",
+        "title": "lw 后紧跟 sw 同页：Trap 且不写入",
+        "cycles": 12000,
+        "finish_pc": "000031a0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_70": "00003134",
+          "finish": "000031a0",
+          "halt": "000031a4",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q13-24",
+        "label": "24",
+        "title": "乘法进行中写受保护页：Trap 不影响 HI/LO",
+        "cycles": 12000,
+        "finish_pc": "000031c0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_78": "00003154",
+          "finish": "000031c0",
+          "halt": "000031c4",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      }
+    ]
   }
 }

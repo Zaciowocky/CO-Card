@@ -4,21 +4,22 @@
 出现未定义行为（越界、未对齐、死循环、P7 中不想要的异常……）就丢掉这一段重新抽。
 因此生成出来的程序一定能被参考模型完整执行，期望结果也就是确定的。
 
-难度只影响三件事：程序长度、可用寄存器的多少（越少相关越密）、P7 是否故意制造异常。
+难度影响：程序长度、可用寄存器的多少（越少相关越密）、P7 故意制造异常的比例和注入外部中断的次数。
+P7 的外部中断用 `.interrupt` 伪指令标在受害指令前面，评测时按宏观 PC 注入（见 isa_sim.Machine 的 irqs）。
 """
 from __future__ import annotations
 
 import random
 
-from .asm import Assembler, AsmError, layout
+from .asm import Assembler, AsmError, layout, mark_interrupts
 from .isa_sim import Machine, Unsupported
 
 MEM = 0x200            # 数据区基址，存放在 $28
 BASE = 28
 LEVELS = {
-    "easy": dict(name="简单", length=40, regs=list(range(1, 13)), exc=0.0, dense=0.15),
-    "normal": dict(name="普通", length=100, regs=list(range(1, 9)), exc=0.04, dense=0.35),
-    "hard": dict(name="困难", length=220, regs=list(range(1, 6)), exc=0.07, dense=0.6),
+    "easy": dict(name="简单", length=40, regs=list(range(1, 13)), exc=0.0, dense=0.15, irq=(1, 1)),
+    "normal": dict(name="普通", length=100, regs=list(range(1, 9)), exc=0.04, dense=0.35, irq=(1, 3)),
+    "hard": dict(name="困难", length=220, regs=list(range(1, 6)), exc=0.07, dense=0.6, irq=(2, 5)),
 }
 
 ALU_R = {"P4": ["add", "sub"], "P5": ["add", "sub"],
@@ -33,11 +34,20 @@ WIDTH = {"lw": 4, "sw": 4, "lh": 2, "sh": 2, "lb": 1, "sb": 1}
 HANDLER = """
 .ktext 0x4180
     mfc0 $26, $13
+    andi $27, $26, 0x7c
+    beq $27, $0, __int_ack
+    nop
     mfc0 $27, $14
     addi $27, $27, 4
     mtc0 $27, $14
     eret
+__int_ack:
+    sw $0, 0x7f20($0)
+    eret
 """
+# 中断：ExcCode=0，写 0x7f20 确认后回到受害指令重新执行；异常：EPC+4 跳过出错指令。
+NO_IRQ_VICTIM = {"mult", "multu", "div", "divu", "mthi", "mtlo"}   # 乘除槽在 E 级就开始动作，课程不要求这种情况
+JUMPS = {"beq", "bne", "blez", "bgtz", "bltz", "bgez", "j", "jal", "jr", "jalr"}
 
 
 class Gen:
@@ -284,6 +294,8 @@ class Gen:
     def prologue(self):
         r = self.rng
         out = [".text", f"    li ${BASE}, 0x{MEM:x}"]
+        if self.p7:
+            out += ["    li $9, 0x1001", "    mtc0 $9, $12      # SR：IE=1、IM[2]=1，允许外部中断"]
         for reg in sorted(set(self.level["regs"]) | {1, 2, 3, 4, 5, 6, 7, 8}):
             out.append(f"    li ${reg}, 0x{self.value():08x}")
         for k in range(0, 0x80, 4):
@@ -320,7 +332,62 @@ class Gen:
                 continue
             body = trial
             count += sum(1 for x in piece if not x.endswith(":"))
-        return self.text(body)
+        text = self.text(body)
+        if self.p7:
+            text = self.add_interrupts(text)
+        return text
+
+    def add_interrupts(self, text):
+        """按执行轨迹挑几条正文里的指令，在前面加 .interrupt；约三分之一挑延迟槽里的指令。"""
+        r = self.rng
+        lo, hi = self.mods.get("irq") or self.level.get("irq", (1, 2))
+        want = r.randint(lo, hi)
+        if want <= 0:
+            return text
+        try:
+            code, _, _, rows = self.asm.assemble(text)
+            _, finish = layout(code)
+            m = Machine(self.stage, code, max_steps=20000)
+            m.run(finish)
+        except (AsmError, Unsupported, ValueError):
+            return text
+        lines = text.splitlines()
+        start = next(i for i, x in enumerate(lines) if x.strip().startswith("mtc0 $9, $12")) + 1
+        prev, slots, pick = None, set(), {}
+        for pc, name, args, line, _ in rows:
+            if pc >= 0x4180:
+                continue
+            if prev in JUMPS:
+                slots.add(pc)
+            prev = name
+            if line - 1 > start and pc in m.first_visit and name not in NO_IRQ_VICTIM and pc not in pick.values():
+                pick.setdefault(line - 1, pc)
+        cands = sorted(pick.items(), key=lambda kv: m.first_visit[kv[1]])
+        if not cands:
+            return text
+        in_slot = [c for c in cands if c[1] in slots]
+        chosen = set()
+        for _ in range(want):
+            pool = in_slot if in_slot and r.random() < 0.35 else cands
+            left = [c for c in pool if c not in chosen]
+            if left:
+                chosen.add(r.choice(left))
+        for line, _ in sorted(chosen, reverse=True):
+            indent = lines[line][:len(lines[line]) - len(lines[line].lstrip())]
+            lines.insert(line, indent + ".interrupt")
+        marked = "\n".join(lines) + "\n"
+        # 带中断再完整跑一遍，确认处理程序能正确确认、返回并跑到结束
+        try:
+            src, names = mark_interrupts(marked)
+            code, _, labels, _ = self.asm.assemble(src)
+            _, finish = layout(code)
+            mm = Machine(self.stage, code, max_steps=40000, irqs=[labels[n] for n in names])
+            mm.run(finish)
+            if len(mm.irq_fired) != len(names) or len(mm.ints) != len(names):
+                return text
+        except (AsmError, Unsupported, ValueError):
+            return text
+        return marked
 
 
 def generate(stage, seed, level="normal", mods=None):

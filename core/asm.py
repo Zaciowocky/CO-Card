@@ -106,6 +106,7 @@ class Custom:
         self.writes = None
         self.writes_text = None
         self.title = None
+        self.imm_label = False
         self.source = ""
 
     def matches(self, word):
@@ -317,3 +318,21 @@ def layout(code, end_marker=True):
     for pc in range(0x3000, top + 4, 4):
         lines.append(f"{code.get(pc, 0):08x}")
     return lines, finish
+
+
+IRQ_DIRECTIVE = re.compile(r"^(\s*)\.interrupt\b\s*(?:#.*|//.*)?$", re.I)
+
+
+def mark_interrupts(source):
+    """把 `.interrupt` 伪指令换成内部标签。返回 (新源码, 标签名列表)。
+    `.interrupt` 表示：宏观 PC 第一次到达它后面那条指令时，外部中断线拉高（仅 P7）。"""
+    out, names = [], []
+    for line in source.splitlines():
+        m = IRQ_DIRECTIVE.match(line)
+        if m:
+            name = f"__irq{len(names)}"
+            names.append(name)
+            out.append(f"{m.group(1)}{name}:")
+        else:
+            out.append(line)
+    return "\n".join(out) + "\n", names

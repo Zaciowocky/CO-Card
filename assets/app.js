@@ -30,7 +30,7 @@ function showPage(name) {
   if (name === 'settings') renderSettings();
   if (name === 'endless') endlessEnter(); else clearTimeout(E.timer);
 }
-$$('#nav button').forEach(b => b.onclick = () => { showPage(b.dataset.page); history.replaceState(null, '', '#/' + b.dataset.page + (b.dataset.page === 'judge' && S.key ? '/' + S.key : '')); });
+$$('#nav button').forEach(b => b.onclick = () => { if (b.classList.contains('on')) return; uiVT(() => showPage(b.dataset.page)); history.replaceState(null, '', '#/' + b.dataset.page + (b.dataset.page === 'judge' && S.key ? '/' + S.key : '')); });
 $('#tcPill').onclick = () => { showPage('settings'); history.replaceState(null, '', '#/settings'); };
 
 /* ---------------- 工具链 */
@@ -148,11 +148,11 @@ function encodingHtml(bits) {
   const parts = bits.trim().split(/\s+/).map(t => /^[01x]+$/i.test(t) ? {t, w: t.length, f: false} : {t, w: FIELD_BITS[t.toLowerCase()] || 5, f: true});
   if (parts.reduce((a, p) => a + p.w, 0) !== 32) return `<div class="fmt">${esc(bits)}</div>`;
   let hi = 31;
-  return '<div class="enc">' + parts.map(p => { const lo = hi - p.w + 1; const h = `<div class="${p.f ? 'f' : ''}" style="flex:${p.w}" title="[${hi}:${lo}]">${esc(p.t)}<small>${hi}${p.w > 1 ? ':' + lo : ''}</small></div>`; hi = lo - 1; return h; }).join('') + '</div>';
+  return '<div class="enc">' + parts.map(p => { const lo = hi - p.w + 1; const h = `<div class="${p.f ? 'f f-' + p.t.toLowerCase() : ''}" style="flex:${p.w}" title="[${hi}:${lo}]">${esc(p.t)}<small>${hi}${p.w > 1 ? ':' + lo : ''}</small></div>`; hi = lo - 1; return h; }).join('') + '</div>';
 }
 function groupOf(spec) {
   if (spec.kind === 'hazard') return '0 生成测试';
-  if (spec.kind === 'user') return '6 我的题库';
+  if (spec.kind === 'user') return spec.pack ? '5 往年题' : '6 我的题库';
   if (spec.group) return {practice: '2 加指令练习', exam: '3 课上真题', base: '1 基础'}[spec.group] || '4 ' + spec.group;
   const seg = (spec.path || '').split('/')[1] || '';
   return '5 ' + (seg.replace(/^\d+_/, '') || '题库');
@@ -176,7 +176,7 @@ function renderList() {
     const b = bestOf(p.key); const st = b ? (b.passed === b.total ? 'ac' : 'part') : '';
     return `<div class="pitem ${p.key === S.key ? 'on' : ''}" data-k="${p.key}"><span class="id">${esc(p.id)}</span><span class="nm">${esc(p.name)}</span><span class="st ${st}" title="${b ? `最好成绩 ${b.passed}/${b.total}` : ''}"></span></div>`;
   }).join('')).join('') || '<div class="empty">没有匹配的题目</div>';
-  $$('#plist .pitem').forEach(el => el.onclick = () => selectProblem(el.dataset.k));
+  $$('#plist .pitem').forEach(el => el.onclick = () => { if (el.dataset.k !== S.key) { selectProblem(el.dataset.k); } });
 }
 $('#search').oninput = renderList;
 let judgePicker;
@@ -188,7 +188,8 @@ function selectProblem(key) {
   renderList();
   const cases = p.cases || [];
   $('#stmt').innerHTML = `
-    <h2><span class="mono faint">${esc(p.key)}</span>${esc(p.name)}${p.kind ? `<span class="tag accent">${esc(KIND_NAME[p.kind] || p.kind)}</span>` : ''}${p.latency ? `<span class="tag">延迟 ${esc(p.latency)} 周期</span>` : ''}</h2>
+    <div class="eyebrow">${esc(p.key)}</div>
+    <h2>${esc(p.name)}${p.kind ? `<span class="tag accent">${esc(KIND_NAME[p.pack ? 'custom' : p.kind] || p.kind)}</span>` : ''}${p.latency ? `<span class="tag">延迟 ${esc(p.latency)} 周期</span>` : ''}</h2>
     ${p.format ? `<div class="fmt">${esc(p.format)}</div>` : ''}
     ${encodingHtml(p.encoding_bits)}
     ${p.encoding_note ? `<div class="muted" style="margin-bottom:8px">${esc(p.encoding_note)}</div>` : ''}
@@ -281,7 +282,7 @@ function renderJob(el, job, spec) {
   if (job.state === 'error') html += `<div class="err-box" style="margin-top:12px">${esc(job.message)}</div>`;
   if (sum.compile && sum.compile.ignored && sum.compile.ignored.length) html += `<div class="faint" style="font-size:12.5px;margin-top:8px">未参与编译：${esc(sum.compile.ignored.join('、'))}</div>`;
   if (sum.compile && sum.compile.ok === false) html += compileErrorsHtml(sum.compile);
-  html += '<div class="points">' + ids.map(id => {
+  html += '<div class="points' + (running ? ' running' : '') + '" style="--ph:-' + (Date.now() % 1400) + 'ms">' + ids.map(id => {
     const r = byId[id]; const st = r ? r.status : 'pending';
     // 卡牌模式下多显示几项（简洁模式用 CSS 隐藏）：出错指令、简短说明、底部标签
     const where = r && r.where && r.where[0] ? (r.where[0].asm || '').trim().split(/\s+/)[0] : '';
@@ -294,7 +295,9 @@ function renderJob(el, job, spec) {
   if (sum.lint) html += lintSummaryHtml(sum.lint);
   if (sum.generated) html += generatedHtml(sum.generated, false);
   if (job.kind === 'custom' && sum.custom && !sum.generated) html += customInfoHtml(sum.custom);
+  const prevSt = {}; el.querySelectorAll('.pt').forEach(x => prevSt[x.dataset.id] = x.classList.contains('pending'));
   el.innerHTML = html;
+  el.querySelectorAll('.pt').forEach(x => { if (prevSt[x.dataset.id] && !x.classList.contains('pending')) x.classList.add('pop'); });
   const first = final.find(r => r.status !== 'AC');
   if (!S.sel && first && !running) S.sel = first.id;
   const show = id => {
@@ -546,7 +549,7 @@ function initEndless() {
     }).join('');
     if (users.length || gen) {
       h += '<div style="flex-basis:100%;height:0"></div><span class="faint" style="font-size:12.5px;align-self:center">新指令：</span>';
-      h += users.map(u => `<label><input type="checkbox" data-i="${esc(u.key)}" ${E.instr.includes(u.key) ? 'checked' : ''}>${esc(u.title || u.key)}</label>`).join('');
+      h += users.map(u => `<label><input type="checkbox" data-i="${esc(u.key)}" ${E.instr.includes(u.key) ? 'checked' : ''}>${esc(u.name || u.key)}</label>`).join('');
       if (gen) h += `<label title="“新指令出题”页面里现在写着的声明"><input type="checkbox" data-i="GEN" ${E.instr.includes('GEN') ? 'checked' : ''}>出题页当前的声明</label>`;
     }
     $('#ePools').innerHTML = h;

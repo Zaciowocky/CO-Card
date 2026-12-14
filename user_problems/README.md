@@ -15,3 +15,5 @@ def clz_(cpu, rd, rs):
 ```
 
 同学之间可以直接互相拷贝这些文件。
+
+更多写法（手写定向测试 `TESTS`、`NOTE`、`imm_label`、延迟槽取消）见 `problem_pack/README.md`；那里的题可以当范例抄。

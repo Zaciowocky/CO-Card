@@ -137,7 +137,9 @@ def _choose_fields(custom, kinds, rng, cfg, regs=None):
             used.add(r)
             fields[f] = r
     for kind in kinds:
-        if kind in ("imm", "offset", "uimm", "simm"):
+        if kind in ("imm", "offset", "uimm", "simm") and getattr(custom, "imm_label", False):
+            fields["imm"] = 0x3408 + 4 * rng.randrange(24)     # 探测时：imm 就是一个落在代码区的地址
+        elif kind in ("imm", "offset", "uimm", "simm"):
             fields["imm"] = rng.choice(IMM_EDGE) if rng.random() < 0.4 else rng.getrandbits(16)
         elif kind == "shamt":
             fields["shamt"] = rng.randrange(32)
@@ -381,7 +383,7 @@ class Builder:
             elif k == "base":
                 out.append(f"(${fields['rs']})")
             elif k in ("imm", "uimm", "simm"):
-                out.append(str(fields.get("imm", 0)))
+                out.append(target_label if getattr(self.custom, "imm_label", False) else str(fields.get("imm", 0)))
             elif k == "offset":
                 out.append(str(signed(fields.get("imm", 0), 16)))
             elif k == "shamt":
@@ -425,6 +427,21 @@ class Builder:
                 fields[f] = 31
                 if old in values:
                     values[31] = values.pop(old)
+        # 目标由数据算出的跳转（既不是寄存器值、也不是标签）：先用参考模型快速试一下，目标落不进后面的落脚点就换一组数
+        if p.jumps and not p.jump_from and not (p.label or p.target) and not getattr(c, "imm_label", False):
+            probe = _scratch(self.stage, c, rng)
+            for f, r in ((f, fields[f]) for f in ("rs", "rt", "rd") if f in fields):
+                if r in values:
+                    probe.r[r] = values[r]
+            for r in p.implicit:
+                probe.r[r] = 0x1000
+            try:
+                probe.execute_custom(c, 0x3400, encode(c, fields))
+            except (Unsupported, Trap):
+                raise ValueError("快速试跳失败")
+            jt = probe.last_custom["jump"]
+            if jt is not None and not 0 <= jt - (0x3400 + 8) <= 0x58:
+                raise ValueError("跳转目标不在落脚点范围")
         target = self.label()
         jump_label = target if (p.jumps and p.jump_from) else None
         poke = []
@@ -518,6 +535,8 @@ class Builder:
         return out
 
     def add_snippet(self, mode, distance, special, consumer, tries=40):
+        if self.p.jumps and not self.p.jump_from and not (self.p.label or self.p.target) and not getattr(self.custom, "imm_label", False):
+            tries = max(tries, 400)           # 这类题每次尝试很便宜，多试几次
         for _ in range(tries):
             try:
                 L, info = self.snippet(mode, distance, special, consumer)

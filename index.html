@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CO Card · P3–P7 本地评测</title>
 <link rel="icon" href="/assets/favicon.svg">
+<script>try{var t=localStorage.getItem("ui.theme")||"auto";document.documentElement.dataset.theme=t==="auto"?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):t}catch(e){document.documentElement.dataset.theme="light"}</script>
 <link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/theme.css">
 <link rel="stylesheet" href="/assets/endless.css">
 </head>
 <body>
@@ -14,13 +16,13 @@
   <aside class="side">
     <div class="brand"><div class="logo"><svg viewBox="0 0 32 32" width="30" height="30"><rect x="5" y="2.5" width="22" height="27" rx="4" fill="#fffdf6" stroke="#fe5f55" stroke-width="2.5" transform="rotate(-6 16 16)"/><text x="16" y="20.5" font-family="Arial" font-weight="800" font-size="11" text-anchor="middle" fill="#1d8fe6" transform="rotate(-6 16 16)">CO</text></svg></div><div><b>CO Card</b><small>P3–P7 本地评测</small></div></div>
     <nav class="nav" id="nav">
-      <button data-page="judge" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>题库评测</button>
-      <button data-page="endless"><svg viewBox="0 0 24 24" shape-rendering="crispEdges" fill="currentColor"><path d="M6 2h12v1H6zM5 3h1v1H5zM18 3h1v1h-1zM4 4h1v16H4zM19 4h1v16h-1zM5 20h1v1H5zM18 20h1v1h-1zM6 21h12v1H6z"/><path d="M7 10h2v1H7zM6 11h1v2H6zM7 13h2v1H7zM9 11h1v1H9zM10 12h1v1h-1zM11 11h2v2h-2zM13 12h1v1h-1zM14 11h1v1h-1zM15 10h2v1h-2zM17 11h1v2h-1zM15 13h2v1h-2zM14 12h1v1h-1zM10 11h1v1h-1zM9 12h1v1H9z"/><path d="M6 5h2v2H6zM16 17h2v2h-2z" opacity=".55"/></svg>无尽模式</button>
-      <button data-page="gen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>新指令出题</button>
-      <button data-page="custom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>自定义测试</button>
-      <button data-page="lint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>ISE 兼容检查</button>
-      <button data-page="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>提交记录</button>
-      <button data-page="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>工具链与设置</button>
+      <button data-page="judge" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg>题库评测</button>
+      <button data-page="endless"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8"/></svg>无尽模式</button>
+      <button data-page="gen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg>新指令出题</button>
+      <button data-page="custom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg>自定义测试</button>
+      <button data-page="lint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>ISE 兼容检查</button>
+      <button data-page="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>提交记录</button>
+      <button data-page="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>工具链与设置</button>
     </nav>
     <div class="tc-pill" id="tcPill" title="点击切换工具链"><span class="dot" id="tcDot"></span><span><b id="tcName">…</b><br><span class="faint">默认工具链</span></span></div>
     <div class="foot"><button class="card-toggle" id="cardToggle" title="切换到小丑牌风格的牌桌界面"><span>🃏</span>Card Mode<span class="sw"></span></button>
@@ -113,7 +115,7 @@
     <!-- 自定义测试 -->
     <section class="page" id="page-custom">
       <h1>自定义测试</h1>
-      <p class="sub">自己写汇编（或贴 code.txt）来测 CPU；程序里用到新指令时，在右侧声明它。期望由参考模型算出，可以先“预览期望”核对。只想让评测机自动出题，请用左侧的“新指令出题”。</p>
+      <p class="sub">自己写汇编（或贴 code.txt）来测 CPU；程序里用到新指令时，在右侧声明它。期望由参考模型算出，可以先“预览期望”核对。P7 可以在某条指令前写一行 <code>.interrupt</code>，宏观 PC 第一次到达它时注入外部中断。只想让评测机自动出题，请用左侧的“新指令出题”。</p>
       <div class="two">
         <div class="card"><div class="hd"><h3>测试程序</h3><span class="grow"></span>
           <div class="seg" id="cStage"></div></div>
@@ -180,6 +182,7 @@
   </main>
 </div>
 <div class="toast" id="toast"></div>
+<script src="/assets/ui.js"></script>
 <script src="/assets/app.js"></script>
 <script src="/assets/endless.js"></script>
 </body>

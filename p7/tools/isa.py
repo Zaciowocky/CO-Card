@@ -30,7 +30,8 @@ class Program:
         self.org(entry);self.label('handler'+suffix)
         self.emit('mfc0',26,13);self.emit('mfc0',27,14)
         self.emit('mfhi',22);self.emit('mflo',23)
-        if q in ('Q07','Q08','Q09','Q10','Q11'):
+        if q=='Q13':self.emit('mfc0',24,18)
+        if q in ('Q07','Q08','Q09','Q10','Q11','Q12'):
             self.emit('mfc0',24,20 if q=='Q07' else 18)
             self.emit('mfc0',25,21 if q=='Q07' else 19)
         self.emit('andi',24,26,0x7c)

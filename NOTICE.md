@@ -14,6 +14,9 @@ CO Card 基于 [cqy20070511/BUAA-CO_P3-P7-local_judge](https://github.com/cqy200
 | P3 判题器 | `p3/practice.jar`、`p3/lib/p3judge.jar` | 由本仓库的 P3 练习包源码构建；源码见 `p3/src/` |
 | 许可文本 | `p3/licenses/` | 随 P3 练习包提供 |
 | Jersey 10 像素字体 | `assets/fonts/` | SIL Open Font License 1.1，见 `assets/fonts/Jersey10-OFL.txt` |
+| Inter 字体 | `assets/fonts/inter-latin-wght-normal.woff2` | SIL OFL 1.1；[rsms/inter](https://github.com/rsms/inter)（经 Fontsource 打包），许可证见 `assets/fonts/Inter-OFL.txt` |
+| JetBrains Mono 字体 | `assets/fonts/jetbrains-mono-latin-wght-normal.woff2` | SIL OFL 1.1；[JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono)，许可证见 `assets/fonts/JetBrainsMono-OFL.txt` |
+| Lucide 图标 | `index.html`、`assets/ui.js` 中的内联 SVG | ISC；[lucide-icons/lucide](https://github.com/lucide-icons/lucide) |
 | Python（仅免安装版） | `runtime/python/` | Python Software Foundation License；来自 [python-build-standalone](https://github.com/astral-sh/python-build-standalone) |
 | Node.js（仅免安装版） | `runtime/node/` | MIT；[nodejs/node](https://github.com/nodejs/node) |
 

@@ -161,8 +161,14 @@ class CPU:
 
 
 class Machine:
-    def __init__(self, stage, code, customs=(), max_steps=200000):
+    def __init__(self, stage, code, customs=(), max_steps=200000, irqs=()):
+        """irqs：外部中断注入点（P7）。宏观 PC 第一次到达某个注入点时中断线拉高，
+        直到处理程序写 0x7f20 确认才撤销；与 p7/protocol/port_capture_tb.v 的注入协议一致。"""
         self.stage = stage
+        self.irqs = [int(x) for x in irqs] if stage == "P7" else []
+        self.irq_fired = []          # 按触发先后记录的注入点下标
+        self.irq_active = False
+        self.first_visit = {}        # pc → 第一次执行到它的先后序号（随机对拍挑中断注入点用）
         self.code = code
         self.customs = list(customs)
         self.delay_slot = stage != "P4"
@@ -232,6 +238,7 @@ class Machine:
             self.seq.append((len(self.seq), f"@{pc:08x}: *{addr & ~3:08x} <= {merged:08x}"))
         elif addr >= 0x7f20:
             self.ints.append(dict(pc=f"{pc:08x}", address=f"{addr:08x}", byteen=byteen))
+            self.irq_active = False
         else:
             value &= MASK
             if addr & 15 == 0:
@@ -273,6 +280,18 @@ class Machine:
             bd = pending is not None
             next_target, pending = pending, None
             self.steps += 1
+            if pc not in self.first_visit:
+                self.first_visit[pc] = len(self.first_visit)
+            if self.irqs:
+                for i, t in enumerate(self.irqs):
+                    if pc == t and i not in self.irq_fired:
+                        self.irq_fired.append(i)
+                        self.irq_active = True
+                self.cp0[13] = (self.cp0[13] & ~0xfc00) | (0x1000 if self.irq_active else 0)
+                sr = self.cp0[12]
+                if self.irq_active and sr & 1 and not sr & 2 and sr & 0x1000:
+                    pc = self.trap(pc, 0, bd)       # 受害指令不执行，EPC 指向它（延迟槽里则指向跳转）
+                    continue
             try:
                 word = self.fetch(pc)
                 target, direct, annul = self.execute(pc, word)
@@ -289,7 +308,8 @@ class Machine:
                 if target is not None and bd:
                     raise Unsupported(f"0x{pc:08x}：跳转指令位于另一条跳转的延迟槽里")
                 if annul:
-                    pc = (pc + 8) & MASK
+                    # likely 类：条件不成立时丢弃延迟槽；若同时给了跳转目标（取消槽的跳转），直接跳过去
+                    pc = target if target is not None else (pc + 8) & MASK
                 else:
                     pc = next_target if bd else (pc + 4) & MASK
                     pending = target

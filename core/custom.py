@@ -8,7 +8,7 @@ import re
 import tempfile
 import time
 
-from .asm import Assembler, AsmError, Custom, layout, BASE
+from .asm import Assembler, AsmError, Custom, layout, BASE, mark_interrupts
 from .isa_sim import Machine, Unsupported, HELPERS, signed
 from . import toolchain
 
@@ -79,12 +79,13 @@ end:
 def parse_customs(text):
     customs = []
 
-    def instr(syntax, pattern, writes=None, title=None):
+    def instr(syntax, pattern, writes=None, title=None, imm_label=False):
         def wrap(func):
             c = Custom(syntax, pattern, func)
             c.writes = parse_writes(writes, c) if writes else None
             c.writes_text = writes
             c.title = title
+            c.imm_label = bool(imm_label)    # imm 字段本身就是一个代码地址（自动出题时写成标签）
             customs.append(c)
             return func
         return wrap
@@ -114,6 +115,20 @@ def parse_customs(text):
     if len(set(names)) != len(names):
         raise ValueError("新指令重名")
     return customs
+
+
+def extra_tests(text):
+    """声明里可选的 TESTS = [("标题", "汇编文本"), ...]：手写的定向测试，排在自动生成的 24 个之后。"""
+    namespace = dict(HELPERS, instr=lambda *a, **k: (lambda f: f), __builtins__=__builtins__)
+    try:
+        exec(compile((text or "").strip(), "<新指令声明>", "exec"), namespace)
+    except Exception:
+        return []
+    out = []
+    for item in namespace.get("TESTS") or []:
+        title, asm = item
+        out.append((str(title), str(asm)))
+    return out
 
 
 def parse_writes(text, custom):
@@ -177,11 +192,25 @@ def disassemble(word, customs=()):
 
 
 def program_from_asm(stage, asm_text, customs):
+    asm_text, irq_names = mark_interrupts(asm_text)
+    if irq_names and stage != "P7":
+        raise ValueError(".interrupt（注入外部中断）只在 P7 可用")
+    if len(irq_names) > 8:
+        raise ValueError(".interrupt 最多 8 个（testbench 最多支持 8 个注入点）")
     assembler = Assembler(customs, delay_slot=stage != "P4")
     code, listing, labels, rows = assembler.assemble(asm_text)
     if not any(pc < 0x4180 for pc in code):
         raise ValueError("程序是空的")
-    return code, listing
+    irqs = []
+    for name in irq_names:
+        pc = labels[name]
+        if pc >= 0x4180 or pc not in code:
+            raise ValueError(".interrupt 后面要紧跟 .text 里的一条指令")
+        if pc not in irqs:
+            irqs.append(pc)
+            listing = dict(listing)
+            listing[pc] = f"{listing.get(pc, '')}   # ← 宏观 PC 到这里时注入外部中断"
+    return code, listing, irqs
 
 
 def program_from_code(stage, code_text, customs):
@@ -199,35 +228,43 @@ def program_from_code(stage, code_text, customs):
     last = max(text_pcs) if text_pcs else 0x2ffc
     code = {pc: w for pc, w in code.items() if pc <= last or pc >= 0x4180}
     listing = {pc: disassemble(w, customs) for pc, w in code.items()}
-    return code, listing
+    return code, listing, []
 
 
 def build_case(stage, program, customs, folder, case_id="C01", title="自定义测试"):
-    code, listing = program
+    code, listing, irqs = program if len(program) == 3 else (*program, [])
     code = dict(code)
     lines, finish = layout(code)
     listing = dict(listing)
     listing[finish] = "ori $30, $0, 0xcafe   # 评测自动追加的结束标记"
     listing[finish + 4] = "beq $0, $0, -1        # 停机"
-    machine = Machine(stage, code, customs)
+    machine = Machine(stage, code, customs, irqs=irqs)
     machine.run(finish)
+    if irqs:
+        missing = [irqs[i] for i in range(len(irqs)) if i not in machine.irq_fired]
+        if missing:
+            raise ValueError("这些 .interrupt 注入点程序没有执行到：" + "、".join(f"0x{pc:08x}" for pc in missing))
+        irqs = [irqs[i] for i in machine.irq_fired]      # testbench 按触发先后核对，这里按执行顺序排
     cycles = machine.steps * 4 + machine.mdu * 12 + 300
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "code.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (folder / "program.lst").write_text("\n".join(f"{pc:08x}  {code.get(pc, 0):08x}  {listing.get(pc, '')}"
                                                    for pc in sorted(listing)) + "\n", encoding="utf-8")
-    info = dict(steps=machine.steps, exceptions=machine.exceptions, custom_hits=machine.custom_hits,
+    info = dict(steps=machine.steps, exceptions=machine.exceptions, interrupts=[f"{pc:08x}" for pc in irqs], custom_hits=machine.custom_hits,
                 writes=len(machine.grf), stores=len(machine.dm), finish_pc=f"{finish:08x}")
     case = dict(id=case_id, title=title, budget=cycles, code=folder / "code.txt", listing=folder / "program.lst",
                 finish_pc=finish)
     if stage == "P7":
         expected = dict(mode="exact", grf=[dict(pc=f"{pc:08x}", reg=r, value=f"{v:08x}") for pc, r, v in machine.grf],
                         dm=machine.dm, int=machine.ints, exceptions=machine.exceptions)
-        spec = dict(id=case_id, title=title, cycles=cycles, finish_pc=f"{finish:08x}", interrupts=[], mid_reset=None,
+        interrupts = [{"target_pc": f"{pc:08x}", "trigger": "first_negedge_macroscopic_pc_match",
+                       "hold_until": "accepted_m_int_write_7f20_7f23"} for pc in irqs]
+        spec = dict(id=case_id, title=title, cycles=cycles, finish_pc=f"{finish:08x}", interrupts=interrupts, mid_reset=None,
                     timer=None, labels={"finish": f"{finish:08x}", "handler": "00004180"}, oracle_mode="exact")
         (folder / "expected.json").write_text(json.dumps(expected, indent=1), encoding="utf-8")
-        case.update(spec=spec, expected=expected, plusargs=[f"+budget={cycles}", f"+finish_pc={finish:08x}"],
+        case.update(spec=spec, expected=expected, plusargs=[f"+budget={cycles}", f"+finish_pc={finish:08x}"] +
+                    ([f"+irq_count={len(irqs)}"] + [f"+irq{i}={pc:08x}" for i, pc in enumerate(irqs)] if irqs else []),
                     expected_lines=[f"@{pc:08x}: ${r} <= {v:08x}" for pc, r, v in machine.grf])
     else:
         order = _merge_in_execution_order(machine)

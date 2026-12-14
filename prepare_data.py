@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """生成不放进 Git 的 P5 / P6 派生测试数据。
 
-P3 / P4 的测试点随仓库提供；P5（960 点）、P6（1008 点）和 P7（488 点）的 code.txt /
+P3 / P4 的测试点随仓库提供；P5（960 点）、P6（1008 点）和 P7（536 点）的 code.txt /
 expected.log 体积较大，由本脚本从固定输入生成。生成后即可启动网页。
 """
 import argparse
@@ -51,7 +51,7 @@ def verify(stage, expected):
 def ensure_p7(force=False):
     p7 = ROOT / "p7"
     tests = p7 / "tests"
-    expected = 488
+    expected = 536
     complete = tests.is_dir() and all(
         (p7 / spec["path"] / case["id"] / name).is_file()
         for spec in json.loads((p7 / "cases.json").read_text(encoding="utf-8")).values()
@@ -71,8 +71,8 @@ def ensure_p7(force=False):
 def verify_p7():
     tests = ROOT / "p7" / "tests"
     count = sum(1 for _ in tests.rglob("code.txt")) if tests.is_dir() else 0
-    print(f"P7: {count} 个测试点目录（预期 488）")
-    if count != 488:
+    print(f"P7: {count} 个测试点目录（预期 536）")
+    if count != 536:
         raise SystemExit("P7: 测试点数量不符")
 
 

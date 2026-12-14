@@ -19,52 +19,73 @@ import threading
 
 from . import custom, instgen, toolchain
 
-ROOT = toolchain.ROOT / "user_problems"
+ROOT = toolchain.ROOT / "user_problems"          # 我的题库：同学自己写、自己保存的题
+PACK = toolchain.ROOT / "problem_pack"           # 补充往年题：随评测机一起发布（只读，不会被保存按钮覆盖）
 _cache = {}
 _lock = threading.Lock()
 
 
 def _meta(text):
     meta = {}
-    for key in ("STAGE", "TITLE", "DESCRIPTION", "SOURCE"):
+    for key in ("STAGE", "ID", "TITLE", "DESCRIPTION", "SOURCE", "NOTE"):
         m = re.search(rf'^{key}\s*=\s*(\"\"\"(.*?)\"\"\"|"([^"\n]*)"|\'([^\'\n]*)\')', text, re.S | re.M)
         if m:
             meta[key.lower()] = next(g for g in m.groups()[1:] if g is not None).strip()
     return meta
 
 
+def file_of(spec):
+    """题目对应的 .py 文件路径（补充往年题在 problem_pack，我的题库在 user_problems）。"""
+    return (PACK if spec.get("pack") else ROOT) / spec["file"]
+
+
 def load_all():
     """返回 {key: spec}。解析失败的文件也列出来（带错误信息），方便发现写错的题。"""
     out = {}
-    if not ROOT.is_dir():
-        return out
-    for path in sorted(ROOT.glob("*.py")):
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
-        meta = _meta(text)
-        stage = meta.get("stage", "P6").upper()
-        if stage not in ("P4", "P5", "P6", "P7"):
+    for pack, folder in ((True, PACK), (False, ROOT)):
+        if not folder.is_dir():
             continue
-        stem = path.stem[len(stage) + 1:] if path.stem.upper().startswith(stage + "_") else path.stem
-        pid = "U-" + re.sub(r"[^A-Za-z0-9_]", "_", stem)[:24].upper()
-        spec = dict(id=pid, key=f"{stage}-{pid}", stage=stage, kind="user", generated=True, group="user",
-                    file=path.name, description=meta.get("description", ""), source=meta.get("source", "我的题库"),
-                    other="测试点由评测机按题库模板自动生成，期望由文件里的语义算出。", original=None,
-                    cases=[{"id": f"{i:02d}", "title": t[2], "cycles": 0} for i, t in enumerate(instgen.TEMPLATE, 1)])
-        try:
-            cs = custom.parse_customs(_strip_meta(text))
-            if not cs:
-                raise ValueError("文件里没有 @instr 声明")
-            c = cs[0]
-            spec.update(name=meta.get("title") or c.name, format=c.syntax, rtl=c.source,
-                        encoding_bits=_pattern(text, c.name))
-        except Exception as error:
-            spec.update(name=path.stem + "（声明有误）", format="", rtl=str(error), encoding_bits=None, broken=str(error))
-        out[spec["key"]] = spec
-    return out
+        for path in sorted(folder.glob("*.py")):
+            spec = _load_one(path, pack)
+            if spec:
+                out[spec["key"]] = spec
+    # 随包往年题按题号排，接在内置往年题后面
+    return dict(sorted(out.items(), key=lambda kv: (not kv[1].get("pack"), kv[0])))
+
+
+def _load_one(path, pack):
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    meta = _meta(text)
+    stage = meta.get("stage", "P6").upper()
+    if stage not in ("P4", "P5", "P6", "P7"):
+        return None
+    stem = path.stem[len(stage) + 1:] if path.stem.upper().startswith(stage + "_") else path.stem
+    if pack and re.fullmatch(r"[A-Z]\d{2}", meta.get("id", "").upper()):
+        pid = meta["id"].upper()                 # 随包往年题：接在内置往年题后面编号，如 Q28
+    else:
+        pid = ("X-" if pack else "U-") + re.sub(r"[^A-Za-z0-9_]", "_", stem)[:24].upper()
+    titles = [t[2] for t in instgen.TEMPLATE]
+    extras = custom.extra_tests(_strip_meta(text))
+    titles += [t for t, _ in extras]
+    spec = dict(id=pid, key=f"{stage}-{pid}", stage=stage, kind="user", generated=True, group="user", pack=pack,
+                file=path.name, description=meta.get("description", ""),
+                source=meta.get("source", "往年题" if pack else "我的题库"),
+                other=meta.get("note", "") or "测试点由评测机按题库模板自动生成，期望由文件里的语义算出。", original=None,
+                cases=[{"id": f"{i:02d}", "title": t, "cycles": 0} for i, t in enumerate(titles, 1)])
+    try:
+        cs = custom.parse_customs(_strip_meta(text))
+        if not cs:
+            raise ValueError("文件里没有 @instr 声明")
+        c = cs[0]
+        spec.update(name=c.name if pack else (meta.get("title") or c.name), title=meta.get("title", ""), format=c.syntax, rtl=c.source,
+                    encoding_bits=_pattern(text, c.name))
+    except Exception as error:
+        spec.update(name=path.stem + "（声明有误）", format="", rtl=str(error), encoding_bits=None, broken=str(error))
+    return spec
 
 
 def _strip_meta(text):
-    return re.sub(r'^(STAGE|TITLE|DESCRIPTION|SOURCE)\s*=\s*(\"\"\".*?\"\"\"|"[^"\n]*"|\'[^\'\n]*\')', "", text, flags=re.S | re.M)
+    return re.sub(r'^(STAGE|ID|TITLE|DESCRIPTION|SOURCE|NOTE)\s*=\s*(\"\"\".*?\"\"\"|"[^"\n]*"|\'[^\'\n]*\')', "", text, flags=re.S | re.M)
 
 
 def _pattern(text, name):
@@ -73,8 +94,8 @@ def _pattern(text, name):
 
 
 def cases_for(spec, seed=2026):
-    """生成（并缓存）这道题的测试点。"""
-    path = ROOT / spec["file"]
+    """生成（并缓存）这道题的测试点：24 个自动生成的 + 文件里 TESTS 手写的定向测试。"""
+    path = file_of(spec)
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     key = (spec["key"], hashlib.sha1(text.encode()).hexdigest(), seed)
     with _lock:
@@ -83,10 +104,14 @@ def cases_for(spec, seed=2026):
     decl = _strip_meta(text)
     cs = custom.parse_customs(decl)
     programs, report = instgen.generate(spec["stage"], cs, seed=seed)
-    cases, infos, folder = custom.prepare(spec["stage"], [dict(name=n, asm=a) for n, a in programs], decl)
+    extras = custom.extra_tests(decl)
+    names = [n for n, _ in programs] + [t for t, _ in extras]
+    cases, infos, folder = custom.prepare(spec["stage"], [dict(name=n, asm=a) for n, a in programs]
+                                          + [dict(name=t, asm=a) for t, a in extras], decl)
+    titles = [t[2] for t in instgen.TEMPLATE] + [t for t, _ in extras]
     for i, case in enumerate(cases, 1):
         case["id"] = f"{i:02d}"
-        case["title"] = instgen.TEMPLATE[i - 1][2]
+        case["title"] = titles[i - 1]
     with _lock:
         _cache[key] = (cases, report)
     return cases, report

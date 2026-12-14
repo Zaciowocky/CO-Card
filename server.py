@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, str(ROOT))
 from core import toolchain, custom, hazard, instgen, userprob, wave as wave_mod, shrink as shrink_mod, endless as endless_mod, diagnose as diag_mod, check as check_mod  # noqa: E402
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 APP = "CO Card"
 
 
@@ -46,7 +46,11 @@ STATIC = {"/assets/styles.css": ("styles.css", "text/css; charset=utf-8"),
           "/assets/favicon.svg": ("favicon.svg", "image/svg+xml"),
           "/assets/endless.js": ("endless.js", "text/javascript; charset=utf-8"),
           "/assets/endless.css": ("endless.css", "text/css; charset=utf-8"),
-          "/assets/fonts/jersey-10-latin-400-normal.woff2": ("fonts/jersey-10-latin-400-normal.woff2", "font/woff2")}
+          "/assets/theme.css": ("theme.css", "text/css; charset=utf-8"),
+          "/assets/ui.js": ("ui.js", "text/javascript; charset=utf-8"),
+          "/assets/fonts/jersey-10-latin-400-normal.woff2": ("fonts/jersey-10-latin-400-normal.woff2", "font/woff2"),
+          "/assets/fonts/inter-latin-wght-normal.woff2": ("fonts/inter-latin-wght-normal.woff2", "font/woff2"),
+          "/assets/fonts/jetbrains-mono-latin-wght-normal.woff2": ("fonts/jetbrains-mono-latin-wght-normal.woff2", "font/woff2")}
 HAZARD_POINTS = 24
 
 
@@ -276,12 +280,12 @@ def shrink_setup(job, case_id):
         if spec["id"] == "HAZARD":
             customs = ""
         elif spec.get("kind") == "user":
-            customs = userprob._strip_meta((userprob.ROOT / spec["file"]).read_text(encoding="utf-8-sig"))
+            customs = userprob._strip_meta(userprob.file_of(spec).read_text(encoding="utf-8-sig"))
     if customs is not None:
         finish = case.get("finish_pc")
         if isinstance(finish, str):
             finish = int(finish, 16)
-        golden = shrink_mod.golden_isa(stage, customs, finish)
+        golden = shrink_mod.golden_isa(stage, customs, finish, shrink_mod.irqs_of(case))
     else:
         spec = manifest()[job["problem"]]
         raw = next((c for c in spec["cases"] if c["id"] == case_id), {})
@@ -386,7 +390,7 @@ def endless_shrink(session, key, n=None):
             return item
     case = saved["case"]
     stage = session.stage
-    golden = shrink_mod.golden_isa(stage, saved["customs"], case["finish_pc"])
+    golden = shrink_mod.golden_isa(stage, saved["customs"], case["finish_pc"], shrink_mod.irqs_of(case))
     if stage == "P7":
         spec7 = case["spec"]
         evaluate = lambda exp, out, rc, to: (dict(status="TLE", message="评测超时（墙钟）") if to
@@ -413,7 +417,7 @@ def start_endless(request):
     for key in request.get("instr_keys") or []:
         spec = users.get(key)
         if spec and spec["stage"] == stage:
-            text = userprob._strip_meta((userprob.ROOT / spec["file"]).read_text(encoding="utf-8-sig"))
+            text = userprob._strip_meta(userprob.file_of(spec).read_text(encoding="utf-8-sig"))
             instr.append(dict(key=key, title=spec.get("title", key), customs=text))
     extra = str(request.get("customs") or "").strip()
     if extra and ALLOW_SOURCE_PATH:

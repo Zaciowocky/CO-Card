@@ -8,7 +8,12 @@ def reference(words,case,mutation=None):
     if q=='Q06':c[15]=0x4180
     mem=bytearray(0x3000);timers={0x7f00:0,0x7f04:0,0x7f08:0,0x7f10:0,0x7f14:0,0x7f18:0}
     pc=0x3000;pending=None;hi=lo=0;has_sw=False;active=False;fired=set();grf=[];dm=[];ints=[];exceptions=[];trace=[];hist={};visits={};hilo_choices={}
+    def worn(a):  # Q12：DM 前 16 个字是劣质闪存，计数字段为 15 表示已损坏
+        if q!='Q12' or a>=0x40:return False
+        i=a>>2;return (c[18+i//8]>>((i%8)*4))&15==15
     def read(a,n):
+        if q=='Q12' and a<0x40 and worn(a):
+            return int.from_bytes(0xdeadbeef.to_bytes(4,'little')[a&3:(a&3)+n],'little')
         if a<0x3000:return int.from_bytes(mem[a:a+n],'little')
         return timers.get(a,0)
     def reg(dst,value):
@@ -22,8 +27,10 @@ def reference(words,case,mutation=None):
         nonlocal active
         lane=a&3;be=((1<<n)-1)<<lane;bits=(v&((1<<(8*n))-1))<<(8*lane);mask=((1<<(8*n))-1)<<(8*lane)
         event={'pc':hx(pc),'address':hx(a),'aligned_address':hx(a&~3),'byteen':be,'value_mask':hx(mask),'write_bits':hx(bits)}
+        if q=='Q12' and a<0x40:
+            i=a>>2;sh=(i%8)*4;c[18+i//8]=(c[18+i//8]&~(15<<sh)|((((c[18+i//8]>>sh)&15)+1)<<sh))&MASK
         if a<0x3000:
-            mem[a:a+n]=(v&((1<<(8*n))-1)).to_bytes(n,'little');event['merged_word']=hx(read(a&~3,4));dm.append(event)
+            mem[a:a+n]=(v&((1<<(8*n))-1)).to_bytes(n,'little');event['merged_word']=hx(int.from_bytes(mem[a&~3:(a&~3)+4],'little'));dm.append(event)
         elif 0x7f20<=a<0x7f24:
             ints.append(event);active=False
         else:
@@ -132,6 +139,8 @@ def reference(words,case,mutation=None):
                 only_read=((c[18]>>16).bit_count()+(c[19]>>16).bit_count())&1
                 overlap=lower<=addr<upper if mutation=='limit_start_only' else lower<upper and addr<upper and addr+n>lower
                 if overlap and ((st and only_read) or (load and not only_read)):code=5 if st else 4
+            if q=='Q12' and st and not code and addr<0x40 and worn(addr):code=5
+            if q=='Q13' and st and not code and addr+n<=0x3000 and (c[18]>>(addr>>10))&1:code=20  # Q13：写被保护的 DM 页
             if q=='Q10' and st and n==4 and not code and ((c[20]>>16).bit_count()>=(c[20]&65535).bit_count() if mutation=='monitor_ge' else (c[20]>>16).bit_count()>(c[20]&65535).bit_count()):
                 if addr<c[19] or addr+3>=c[18]:code=5
             if not code:
@@ -160,7 +169,8 @@ def reference(words,case,mutation=None):
                 if regno==12:c[12]=value&(0x1000fc03 if q=='Q05' else 0xfc03)
                 elif regno==14 or q=='Q06' and regno==15:c[regno]=value
                 elif q=='Q07' and regno in (18,19):c[regno]=value
-                elif q in ('Q08','Q09','Q11') and regno in (18,19):c[regno]=value&(65535 if q=='Q11' and regno==19 else MASK)
+                elif q=='Q13' and regno==18:c[18]=value&0xfff
+                elif q in ('Q08','Q09','Q11','Q12') and regno in (18,19):c[regno]=value&(65535 if q=='Q11' and regno==19 else MASK)
         if pc==int(case['finish_pc'],16):
             assert r[30]==0xcafe
             break
@@ -174,5 +184,5 @@ def reference(words,case,mutation=None):
     return {'mode':'exact','grf':grf,'dm':dm,'int':ints,'exceptions':exceptions,'final_register_options':final_options,
             'final_registers':[hx(v) for v in r],'final_hilo':[hx(hi),hx(lo)],
             'final_cp0':{str(k):hx(c[k]) for k in (12,13,14,18,19,20,21)},
-            'final_memory':{hx(a):hx(read(a,4)) for a in range(0,0x3000,4) if read(a,4)},
+            'final_memory':{hx(a):hx(int.from_bytes(mem[a:a+4],'little')) for a in range(0,0x3000,4) if any(mem[a:a+4])},
             'instructions':step+1,'histogram':hist,'fired_interrupts':len(fired),'trace':trace}

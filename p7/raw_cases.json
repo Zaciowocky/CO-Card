@@ -7968,5 +7968,821 @@
     "instructions": 116,
     "exceptions": 0,
     "sha256_code": "17658db48daba49b424f2a61dcef0afd261a40db38999e9cbcf75ebd3cb4e0c9"
+  },
+  {
+    "id": "Q12-01",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "写一次：计数加 1，读回原值",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b0",
+    "directory": "tests/01_课上考试P7/Q12/Q12-01",
+    "oracle_mode": "exact",
+    "instructions": 109,
+    "exceptions": 0,
+    "sha256_code": "3d87d458dcbba1537bcb182fc205e573e88a7635653a0578d8e875096d8310eb"
+  },
+  {
+    "id": "Q12-02",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "连写 15 次后读到 deadbeef，第 16 次写报 AdES",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "00003280",
+    "directory": "tests/01_课上考试P7/Q12/Q12-02",
+    "oracle_mode": "exact",
+    "instructions": 169,
+    "exceptions": 1,
+    "sha256_code": "1dd87ac584157dd7ff9a89dad907c2e031769594e70785552757e0c04831c0c0"
+  },
+  {
+    "id": "Q12-03",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "题面样例：mtc0 标坏后读 deadbeef，翻新后读回原值",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031e4",
+    "directory": "tests/01_课上考试P7/Q12/Q12-03",
+    "oracle_mode": "exact",
+    "instructions": 122,
+    "exceptions": 0,
+    "sha256_code": "9c341646bcbfe8160e0d20ebbb32c803f2676b5080df36d562f8499944fffeda"
+  },
+  {
+    "id": "Q12-04",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "lb 2($0)：从 deadbeef 截取并符号扩展",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c8",
+    "directory": "tests/01_课上考试P7/Q12/Q12-04",
+    "oracle_mode": "exact",
+    "instructions": 115,
+    "exceptions": 0,
+    "sha256_code": "dd210b81849cddd761a32b2cb4fe6d091f9ff5ee480bd8869144610d89da2fd1"
+  },
+  {
+    "id": "Q12-05",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "lh 0($0)：从 deadbeef 截取并符号扩展",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b8",
+    "directory": "tests/01_课上考试P7/Q12/Q12-05",
+    "oracle_mode": "exact",
+    "instructions": 111,
+    "exceptions": 0,
+    "sha256_code": "83a16a0a176024342b853cae13cd937c2e3d078a493e7bab1072f25981512e92"
+  },
+  {
+    "id": "Q12-06",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "lh 2($0)：从 deadbeef 截取并符号扩展",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c0",
+    "directory": "tests/01_课上考试P7/Q12/Q12-06",
+    "oracle_mode": "exact",
+    "instructions": 113,
+    "exceptions": 0,
+    "sha256_code": "c79c689e97a79bbf3443ae8e5bf8eae8d83888a4b9374e18ebcbf2f640afcb68"
+  },
+  {
+    "id": "Q12-07",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "lb 3($0)：从 deadbeef 截取并符号扩展",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b0",
+    "directory": "tests/01_课上考试P7/Q12/Q12-07",
+    "oracle_mode": "exact",
+    "instructions": 109,
+    "exceptions": 0,
+    "sha256_code": "c735bb0dc9969afbe5b8776736762d411560fed97f1c09e3d3439858926c80e9"
+  },
+  {
+    "id": "Q12-08",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "sb 也计入所在字的写入次数",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031bc",
+    "directory": "tests/01_课上考试P7/Q12/Q12-08",
+    "oracle_mode": "exact",
+    "instructions": 112,
+    "exceptions": 0,
+    "sha256_code": "18c5644a60c0dda5d28b5913cc94cbc3ea39f664a5aaabbfca3632034dff6b81"
+  },
+  {
+    "id": "Q12-09",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "sh 写已损坏的字报 AdES",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031bc",
+    "directory": "tests/01_课上考试P7/Q12/Q12-09",
+    "oracle_mode": "exact",
+    "instructions": 120,
+    "exceptions": 1,
+    "sha256_code": "b9007bd95588b1751e7d21321a5a2b931321a6cfcd1ab96d0fc7fc593ac46bd4"
+  },
+  {
+    "id": "Q12-10",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "sb 写已损坏的字报 AdES（延迟槽）",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c8",
+    "directory": "tests/01_课上考试P7/Q12/Q12-10",
+    "oracle_mode": "exact",
+    "instructions": 123,
+    "exceptions": 1,
+    "sha256_code": "bc186159668806618f7fd4fc2bc5e48882ddd9a0aa00ff028be9b94b7addf9de"
+  },
+  {
+    "id": "Q12-11",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "cp0_hi[3:0] 对应第 8 个字 0x20",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031e4",
+    "directory": "tests/01_课上考试P7/Q12/Q12-11",
+    "oracle_mode": "exact",
+    "instructions": 130,
+    "exceptions": 1,
+    "sha256_code": "060206307c46df589485d23f8531583e9811718818c5674fbcca8ec94dd72360"
+  },
+  {
+    "id": "Q12-12",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "cp0_hi[31:28] 对应 0x3c；0x40 不是闪存",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c0",
+    "directory": "tests/01_课上考试P7/Q12/Q12-12",
+    "oracle_mode": "exact",
+    "instructions": 113,
+    "exceptions": 0,
+    "sha256_code": "4602630b4f4ae278548fe42af698b9c288cb754416e55d1f925188d3cb7f4ee3"
+  },
+  {
+    "id": "Q12-13",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "闪存之外的地址不计数",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "0000321c",
+    "directory": "tests/01_课上考试P7/Q12/Q12-13",
+    "oracle_mode": "exact",
+    "instructions": 136,
+    "exceptions": 0,
+    "sha256_code": "0eaa22fddb0a3f3f2da8ed00758102110ee909333a9c3ebadb373b03d237da9a"
+  },
+  {
+    "id": "Q12-14",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "损坏的字非对齐 lw 仍报 AdEL",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b8",
+    "directory": "tests/01_课上考试P7/Q12/Q12-14",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "40c3ad186a99c138c1ec092b51d1d19c4993bd1b064d38cadb776e76ef6c4d1b"
+  },
+  {
+    "id": "Q12-15",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "地址计算溢出优先报原有的 AdES",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c0",
+    "directory": "tests/01_课上考试P7/Q12/Q12-15",
+    "oracle_mode": "exact",
+    "instructions": 121,
+    "exceptions": 1,
+    "sha256_code": "9df186c86ca1ada8ac17365d034a0acd529371921ce11d0a30a8189078e7b9c9"
+  },
+  {
+    "id": "Q12-16",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "计数 14 再写一次：写入成功并变成损坏",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c0",
+    "directory": "tests/01_课上考试P7/Q12/Q12-16",
+    "oracle_mode": "exact",
+    "instructions": 113,
+    "exceptions": 0,
+    "sha256_code": "1cc69e8bba94800663f79c3acb784336982216f8dc73b516864d3bd51a9ebb76"
+  },
+  {
+    "id": "Q12-17",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "翻新后可以继续写，计数从 mtc0 的值继续",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031f0",
+    "directory": "tests/01_课上考试P7/Q12/Q12-17",
+    "oracle_mode": "exact",
+    "instructions": 125,
+    "exceptions": 0,
+    "sha256_code": "740d49a0f5924eb55f6cbc42b6404b237bdc8b9c491ec7e8a00e826b8b5cda08"
+  },
+  {
+    "id": "Q12-18",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "全部标坏：16 个字都读到 deadbeef，写报 AdES",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031e8",
+    "directory": "tests/01_课上考试P7/Q12/Q12-18",
+    "oracle_mode": "exact",
+    "instructions": 131,
+    "exceptions": 1,
+    "sha256_code": "00f1a88a3b115ea1c981c89678bc142b03e2cb1e15b26a070087281bf54df4f5"
+  },
+  {
+    "id": "Q12-19",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "mtc0 后紧跟 lw（CP0 冒险）",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031bc",
+    "directory": "tests/01_课上考试P7/Q12/Q12-19",
+    "oracle_mode": "exact",
+    "instructions": 112,
+    "exceptions": 0,
+    "sha256_code": "d445d86126e5bf7d2472a6cf09f68b4e1dc90b46f86a0d73c157cb3d4689fc21"
+  },
+  {
+    "id": "Q12-20",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "sw 后紧跟 mfc0 读计数（计数冒险）",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031cc",
+    "directory": "tests/01_课上考试P7/Q12/Q12-20",
+    "oracle_mode": "exact",
+    "instructions": 116,
+    "exceptions": 0,
+    "sha256_code": "e9dd0d6df80fb08db87e81a7a600251e5c98dea8bb4014dbf0e8cb907876dbc7"
+  },
+  {
+    "id": "Q12-21",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "写到 15 后紧跟 lw 读到 deadbeef，再写报 AdES",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b8",
+    "directory": "tests/01_课上考试P7/Q12/Q12-21",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "b98f220e9355956f0a5062edb86f6a25a5944819b2634693da4c09a13e58d24b"
+  },
+  {
+    "id": "Q12-22",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "被中断的 sw 不计数，返回后重新执行",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031a0",
+    "directory": "tests/01_课上考试P7/Q12/Q12-22",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "18c8aab097ffd98df7ec88255b32e29c6f30488945f148b2c525fc9febcf2e0e"
+  },
+  {
+    "id": "Q12-23",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "中断与损坏写在同一条指令上：先响应中断",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c4",
+    "directory": "tests/01_课上考试P7/Q12/Q12-23",
+    "oracle_mode": "exact",
+    "instructions": 136,
+    "exceptions": 2,
+    "sha256_code": "a7935c373c00baa4ede21f0a4912bc6a314e9274cb5c15e690d90a64e7c5e328"
+  },
+  {
+    "id": "Q12-24",
+    "problem": "Q12",
+    "chapter": "01_课上考试P7",
+    "title": "两个寄存器交叉写入，mfc0 读回计数",
+    "tags": [
+      "Bad_Flash",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031d8",
+    "directory": "tests/01_课上考试P7/Q12/Q12-24",
+    "oracle_mode": "exact",
+    "instructions": 116,
+    "exceptions": 0,
+    "sha256_code": "24abb72cdea2a47daee56d8e0adab014297c3e30253f52b59e3c0ca516fbc88e"
+  },
+  {
+    "id": "Q13-01",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "复位后不保护：sw 正常写入",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "00003194",
+    "directory": "tests/01_课上考试P7/Q13/Q13-01",
+    "oracle_mode": "exact",
+    "instructions": 102,
+    "exceptions": 0,
+    "sha256_code": "6ec470f8f4b7b505c04b44d3c77becc387eab64395054040d3ef0c8b1f37b07d"
+  },
+  {
+    "id": "Q13-02",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "sw 写受保护的第 0 页：Trap(20)，内容不变",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c4",
+    "directory": "tests/01_课上考试P7/Q13/Q13-02",
+    "oracle_mode": "exact",
+    "instructions": 122,
+    "exceptions": 1,
+    "sha256_code": "f22456e26fd6db262a0d1f6cb2e94af2bb9c4274e278939ecc7fa6d67cf4d3cc"
+  },
+  {
+    "id": "Q13-03",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "sh 写受保护的第 0 页：Trap(20)，内容不变",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031ac",
+    "directory": "tests/01_课上考试P7/Q13/Q13-03",
+    "oracle_mode": "exact",
+    "instructions": 116,
+    "exceptions": 1,
+    "sha256_code": "32cfb97730824918773cc8f9e2185f3775894d2dec6e5d0c72d66ac6f9603c88"
+  },
+  {
+    "id": "Q13-04",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "sb 写受保护的第 0 页：Trap(20)，内容不变",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b4",
+    "directory": "tests/01_课上考试P7/Q13/Q13-04",
+    "oracle_mode": "exact",
+    "instructions": 118,
+    "exceptions": 1,
+    "sha256_code": "5a85c61f98f6927e57bd3cc1ee04d55bfbcf476e495b99180ceee855535f8172"
+  },
+  {
+    "id": "Q13-05",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "只保护第 3 页：第 2、4 页照常写，第 3 页报错",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031ac",
+    "directory": "tests/01_课上考试P7/Q13/Q13-05",
+    "oracle_mode": "exact",
+    "instructions": 116,
+    "exceptions": 1,
+    "sha256_code": "f1e86ab02e5ce6615652f678d4fa5d4a08780844afef9deabcbbda540edc4c27"
+  },
+  {
+    "id": "Q13-06",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "页边界：0x3fc 属于第 0 页，0x400 属于第 1 页",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "0000319c",
+    "directory": "tests/01_课上考试P7/Q13/Q13-06",
+    "oracle_mode": "exact",
+    "instructions": 112,
+    "exceptions": 1,
+    "sha256_code": "932e358d734755bf5bc03cca8758bb6d0bffe63a3db0804b19a12b470fd581d6"
+  },
+  {
+    "id": "Q13-07",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "最后一页（第 11 页，0x2c00~0x2fff）",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b4",
+    "directory": "tests/01_课上考试P7/Q13/Q13-07",
+    "oracle_mode": "exact",
+    "instructions": 118,
+    "exceptions": 1,
+    "sha256_code": "5a61fa1e67a8e220d4c683f477ad20fa524ef77fd07c1cebc1846a56927b72d6"
+  },
+  {
+    "id": "Q13-08",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "mtc0 写全 1：[31:12] 不写入，读回 0x00000fff；读不受影响",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031a4",
+    "directory": "tests/01_课上考试P7/Q13/Q13-08",
+    "oracle_mode": "exact",
+    "instructions": 106,
+    "exceptions": 0,
+    "sha256_code": "9b4b806df014a1d2f25528ee992279e385f34f9a8a0a174d5af20998e57a62a3"
+  },
+  {
+    "id": "Q13-09",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "只写高位：读回 0，所有页都可写",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031a8",
+    "directory": "tests/01_课上考试P7/Q13/Q13-09",
+    "oracle_mode": "exact",
+    "instructions": 107,
+    "exceptions": 0,
+    "sha256_code": "aca46a59e8e2dfef9ced81ef7f6f42b6273ca874042c11a8e4b450ec3c881016"
+  },
+  {
+    "id": "Q13-10",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "全部保护时 lw/lh/lb 仍然正常",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031d0",
+    "directory": "tests/01_课上考试P7/Q13/Q13-10",
+    "oracle_mode": "exact",
+    "instructions": 117,
+    "exceptions": 0,
+    "sha256_code": "1deae22f3658a567658f283bbb1c764565ea4500976af48b3bf1cbdc041b5057"
+  },
+  {
+    "id": "Q13-11",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "非对齐写受保护页：先报原有的 AdES(5)",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c8",
+    "directory": "tests/01_课上考试P7/Q13/Q13-11",
+    "oracle_mode": "exact",
+    "instructions": 123,
+    "exceptions": 1,
+    "sha256_code": "086bd78d9fb66b986d0369d6caa18f60893f63864f1456673264f4b14e02d58c"
+  },
+  {
+    "id": "Q13-12",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "地址计算溢出：先报原有的 AdES(5)",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b8",
+    "directory": "tests/01_课上考试P7/Q13/Q13-12",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "6873bd17b60fec59ef53d3e2325ed6925a6962e0b1127017ffda962b7f8195cc"
+  },
+  {
+    "id": "Q13-13",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "DM 之外（0x3000）按原规则报 AdES(5)",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b8",
+    "directory": "tests/01_课上考试P7/Q13/Q13-13",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "47077d5873fb7f9ebce4ac7b2950f7674cd1fbbcee985ab5c35311eba92b45a2"
+  },
+  {
+    "id": "Q13-14",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "全部保护时写 0x7f20 不受影响（不是 DM）",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b8",
+    "directory": "tests/01_课上考试P7/Q13/Q13-14",
+    "oracle_mode": "exact",
+    "instructions": 111,
+    "exceptions": 0,
+    "sha256_code": "55e1e719e2ec1183ccf78b0b2ad3933f39303cfa4086e125ef0fe5aee003ef6d"
+  },
+  {
+    "id": "Q13-15",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "受保护的写在延迟槽里：成立分支",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b4",
+    "directory": "tests/01_课上考试P7/Q13/Q13-15",
+    "oracle_mode": "exact",
+    "instructions": 118,
+    "exceptions": 1,
+    "sha256_code": "69ab84f624c8856e10e290f776691fb9130ebec728c1a9d271818c27568c2c5a"
+  },
+  {
+    "id": "Q13-16",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "受保护的写在延迟槽里：不成立分支",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031ac",
+    "directory": "tests/01_课上考试P7/Q13/Q13-16",
+    "oracle_mode": "exact",
+    "instructions": 116,
+    "exceptions": 1,
+    "sha256_code": "76cba2f696281006cafbf57eef6598cf486c88566b99237be308ed886d9a77c6"
+  },
+  {
+    "id": "Q13-17",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "mtc0 改保护位后紧跟 sw（CP0 冒险）",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031d0",
+    "directory": "tests/01_课上考试P7/Q13/Q13-17",
+    "oracle_mode": "exact",
+    "instructions": 125,
+    "exceptions": 1,
+    "sha256_code": "26979facf56283825ef529db919d96ff3ca37b0b6cf5ed4b85c490642300a037"
+  },
+  {
+    "id": "Q13-18",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "先写后保护：保护后的写被忽略，读到原值",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b8",
+    "directory": "tests/01_课上考试P7/Q13/Q13-18",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "e72aa22f97681159f47b5367274021c48396e1ca9467be3735998696c7cea8bf"
+  },
+  {
+    "id": "Q13-19",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "解除保护后可以再写",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031d0",
+    "directory": "tests/01_课上考试P7/Q13/Q13-19",
+    "oracle_mode": "exact",
+    "instructions": 117,
+    "exceptions": 0,
+    "sha256_code": "d681dc39ca38f60c4f7d877855507ced6a6a8f7a29d514f5192e418cd8af611b"
+  },
+  {
+    "id": "Q13-20",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "中断与受保护的写在同一条指令：先响应中断，返回后报 Trap",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b4",
+    "directory": "tests/01_课上考试P7/Q13/Q13-20",
+    "oracle_mode": "exact",
+    "instructions": 131,
+    "exceptions": 2,
+    "sha256_code": "4087aee2b407316dae29faebdaecb1a1c72b3fa984ebda84401762d313dfd19f"
+  },
+  {
+    "id": "Q13-21",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "地址由前一条指令算出（转发）后写受保护页",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031a4",
+    "directory": "tests/01_课上考试P7/Q13/Q13-21",
+    "oracle_mode": "exact",
+    "instructions": 114,
+    "exceptions": 1,
+    "sha256_code": "61e0d25824ec782ce7575dcb96f34e3743bd0f7d44b3a6afda5ee50256681747"
+  },
+  {
+    "id": "Q13-22",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "保护位 0xa5a：逐页写一次",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "00003230",
+    "directory": "tests/01_课上考试P7/Q13/Q13-22",
+    "oracle_mode": "exact",
+    "instructions": 157,
+    "exceptions": 2,
+    "sha256_code": "c41bb9edf7a232bc656211c1e32b92accf3b8d9f370f5ed3aa74b1d1664ad0fb"
+  },
+  {
+    "id": "Q13-23",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "lw 后紧跟 sw 同页：Trap 且不写入",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031a0",
+    "directory": "tests/01_课上考试P7/Q13/Q13-23",
+    "oracle_mode": "exact",
+    "instructions": 113,
+    "exceptions": 1,
+    "sha256_code": "ae44f3115eac4b74d2c42181097a5141aea055890d564dd8a25d8ce7e6d92506"
+  },
+  {
+    "id": "Q13-24",
+    "problem": "Q13",
+    "chapter": "01_课上考试P7",
+    "title": "乘法进行中写受保护页：Trap 不影响 HI/LO",
+    "tags": [
+      "Write_Protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c0",
+    "directory": "tests/01_课上考试P7/Q13/Q13-24",
+    "oracle_mode": "exact",
+    "instructions": 121,
+    "exceptions": 1,
+    "sha256_code": "a571057a940231acd250c1e294b37433606853e78ff51253689f77b8b92d9111"
   }
 ]

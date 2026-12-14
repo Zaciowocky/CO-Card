@@ -64,14 +64,20 @@ def golden_builtin(stage, problem_id, case_spec=None, original=False):
     raise ValueError(f"{stage} 题库的测试点没有可用的参考模型，不支持自动缩短（冒险矩阵、新指令出题、自定义测试可以）")
 
 
-def golden_isa(stage, customs_text, finish_pc):
+def irqs_of(case):
+    """测试点里登记的外部中断注入点（P7 自定义测试 / 随机对拍）。"""
+    spec = (case or {}).get("spec") or {}
+    return [int(str(x["target_pc"]), 16) for x in spec.get("interrupts") or []]
+
+
+def golden_isa(stage, customs_text, finish_pc, irqs=()):
     from .custom import parse_customs
     from .isa_sim import Machine
     customs = parse_customs(customs_text)
 
     def run(words):
         code = {0x3000 + 4 * i: w for i, w in enumerate(words)}
-        m = Machine(stage, code, customs)
+        m = Machine(stage, code, customs, irqs=irqs)
         m.run(finish_pc)
         if stage == "P7":
             return dict(mode="exact", grf=[dict(pc=f"{pc:08x}", reg=r, value=f"{v:08x}") for pc, r, v in m.grf],

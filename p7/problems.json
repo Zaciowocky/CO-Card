@@ -46,5 +46,13 @@
   "Q11": {
     "name": "Integer_Overflow",
     "count": 24
+  },
+  "Q12": {
+    "name": "Bad_Flash",
+    "count": 24
+  },
+  "Q13": {
+    "name": "Write_Protect",
+    "count": 24
   }
 }

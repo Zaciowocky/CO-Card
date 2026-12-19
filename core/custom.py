@@ -117,18 +117,27 @@ def parse_customs(text):
     return customs
 
 
-def extra_tests(text):
-    """声明里可选的 TESTS = [("标题", "汇编文本"), ...]：手写的定向测试，排在自动生成的 24 个之后。"""
+def _tests_from(text, var):
     namespace = dict(HELPERS, instr=lambda *a, **k: (lambda f: f), __builtins__=__builtins__)
     try:
         exec(compile((text or "").strip(), "<新指令声明>", "exec"), namespace)
     except Exception:
         return []
     out = []
-    for item in namespace.get("TESTS") or []:
+    for item in namespace.get(var) or []:
         title, asm = item
         out.append((str(title), str(asm)))
     return out
+
+
+def extra_tests(text):
+    """声明里可选的 TESTS = [("标题", "汇编文本"), ...]（出题人手写的定向测试）和 AUTO_TESTS
+    （“检查质量”自动补的），依次排在自动生成的 24 个之后。"""
+    return _tests_from(text, "TESTS") + _tests_from(text, "AUTO_TESTS")
+
+
+def auto_tests(text):
+    return _tests_from(text, "AUTO_TESTS")
 
 
 def parse_writes(text, custom):

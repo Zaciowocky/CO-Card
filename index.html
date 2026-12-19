@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CO Card · P3–P7 本地评测</title>
+<title>CO Card · P0–P7 本地评测</title>
 <link rel="icon" href="/assets/favicon.svg">
 <script>try{var t=localStorage.getItem("ui.theme")||"auto";document.documentElement.dataset.theme=t==="auto"?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):t}catch(e){document.documentElement.dataset.theme="light"}</script>
 <link rel="stylesheet" href="/assets/styles.css">
@@ -14,7 +14,7 @@
 <canvas id="balBg"></canvas><div id="balVig"></div><div id="balFlash"></div><div id="balPop"></div>
 <div class="app">
   <aside class="side">
-    <div class="brand"><div class="logo"><svg viewBox="0 0 32 32" width="30" height="30"><rect x="5" y="2.5" width="22" height="27" rx="4" fill="#fffdf6" stroke="#fe5f55" stroke-width="2.5" transform="rotate(-6 16 16)"/><text x="16" y="20.5" font-family="Arial" font-weight="800" font-size="11" text-anchor="middle" fill="#1d8fe6" transform="rotate(-6 16 16)">CO</text></svg></div><div><b>CO Card</b><small>P3–P7 本地评测</small></div></div>
+    <div class="brand"><div class="logo"><svg viewBox="0 0 32 32" width="30" height="30"><rect x="5" y="2.5" width="22" height="27" rx="4" fill="#fffdf6" stroke="#fe5f55" stroke-width="2.5" transform="rotate(-6 16 16)"/><text x="16" y="20.5" font-family="Arial" font-weight="800" font-size="11" text-anchor="middle" fill="#1d8fe6" transform="rotate(-6 16 16)">CO</text></svg></div><div><b>CO Card</b><small>P0–P7 本地评测</small></div></div>
     <nav class="nav" id="nav">
       <button data-page="judge" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg>题库评测</button>
       <button data-page="endless"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8"/></svg>无尽模式</button>
@@ -68,15 +68,30 @@
         <div class="card doc"><div class="hd"><h3>语法与规则</h3></div><div class="bd" id="gDoc"></div></div>
       </div>
       <div class="card" style="margin-top:18px"><div class="bd" id="gResult"><div class="empty">写好声明后点“生成测试点”。会先给出几组“输入 → 期望”的样例，请和题目给的例子核对后再评测。</div></div></div>
-      <div class="card" style="margin-top:18px" id="gRunCard" hidden><div class="hd"><h3>③ 评测我的 CPU / 保存到题库</h3></div><div class="bd">
+      <div class="hint-box row" id="gEditing" hidden style="margin-top:18px"></div>
+      <div class="card" style="margin-top:18px" id="gRunCard" hidden><div class="hd"><h3>③ 评测我的 CPU / 加入题库</h3></div><div class="bd">
         <div class="row" style="align-items:flex-start;gap:18px">
           <div class="grow" id="gSource"></div>
           <div class="submit-stack" style="min-width:260px">
             <div><label class="lb">工具链</label><select class="input" id="gBackend" style="width:100%"></select></div>
             <button class="btn primary" id="gRun">用这 24 个测试点评测</button>
-            <button class="btn" id="gSave">保存到我的题库</button>
+            <button class="btn" id="gQualityBtn">检查质量</button>
+            <button class="btn" id="gSave">加入题库…</button>
           </div>
         </div></div></div>
+      <div class="card" style="margin-top:18px" id="gQualityCard" hidden><div class="hd"><h3>质量检查</h3><span class="grow"></span><span class="faint" style="font-size:12.5px">分支覆盖：每个判断都取过真和假；变异测试：把语义改成常见写错，看测试能不能抓出来</span></div><div class="bd" id="gQuality"></div></div>
+      <div class="card" style="margin-top:18px" id="gSaveCard" hidden><div class="hd"><h3>加入题库</h3></div><div class="bd">
+        <div class="bank-form">
+          <div><label class="lb">分组</label><div class="seg" id="bGroup"><button data-g="past">往年题</button><button data-g="mock">模拟题</button><button data-g="mine">我的题库</button></div></div>
+          <div id="bIdRow"><label class="lb">题号（自动接着往下编，可以改）</label><input class="input mono" id="bId" style="width:120px"></div>
+          <div><label class="lb">题目名称（列表里只显示指令名，这个用在题库总表）</label><input class="input" id="bTitle" style="width:100%"></div>
+          <div><label class="lb">来源</label><input class="input" id="bSource" style="width:100%" placeholder="比如：2026 课上 P6 回忆"></div>
+          <div class="wide"><label class="lb">题面描述</label><textarea class="input" id="bDesc" rows="5" style="width:100%"></textarea></div>
+          <div class="wide"><label class="lb">补充说明（原题编码、易错点等，可留空）</label><textarea class="input" id="bNote" rows="3" style="width:100%"></textarea></div>
+        </div>
+        <div class="row" style="margin-top:14px;gap:10px"><span id="bQuality" class="grow" style="font-size:13px"></span>
+          <button class="btn ghost" id="bCancel">取消</button><button class="btn primary" id="bSave">保存到题库</button></div>
+      </div></div>
       <div class="card" style="margin-top:18px" id="gJobCard" hidden><div class="bd" id="gJob"></div></div>
     </section>
 

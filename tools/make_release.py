@@ -5,7 +5,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "CO-Card"
-SKIP_DIRS = {"runs", "submissions", "__pycache__", "assets_old", ".git", "results"}
+SKIP_DIRS = {"runs", "submissions", "__pycache__", "assets_old", ".git", "results", "_trash"}
 SKIP_TOP = {"docs", "dist"}
 SKIP_SUB = {("p5", "tests"), ("p6", "tests"), ("p7", "tests"), ("p4", "runs"), ("p5", "runs"), ("p7", "runs"),
             ("examples", "P6错误样例")}  # 错误样例是作者本人的 CPU，不放进公开发行包

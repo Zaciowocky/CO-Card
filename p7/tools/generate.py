@@ -4,7 +4,7 @@ from isa import Program,MASK
 from reference import reference,hx
 ROOT=Path(__file__).resolve().parents[1]
 sys.stdout.reconfigure(encoding='utf-8')
-NAMES={'Q01':'syscall','Q02':'teq','Q03':'tltiu','Q04':'kernel_space','Q05':'privileged_instruction','Q06':'EBase','Q07':'withdraw','Q08':'Watch','Q09':'Memory_Limitation','Q10':'monitor','Q11':'Integer_Overflow','Q12':'Bad_Flash','Q13':'Write_Protect'}
+NAMES={'Q01':'syscall','Q02':'teq','Q03':'tltiu','Q04':'kernel_space','Q05':'privileged_instruction','Q06':'EBase','Q07':'withdraw','Q08':'Watch','Q09':'Memory_Limitation','Q10':'monitor','Q11':'Integer_Overflow','Q12':'flash_wear','Q13':'Trap'}
 
 def warmup(p,seed,memory=True,count=32):
     rng=random.Random(seed)

@@ -16,9 +16,9 @@ from urllib.parse import urlsplit, parse_qs, unquote, quote
 ROOT = Path(__file__).resolve().parent
 import sys
 sys.path.insert(0, str(ROOT))
-from core import toolchain, custom, hazard, instgen, userprob, wave as wave_mod, shrink as shrink_mod, endless as endless_mod, diagnose as diag_mod, check as check_mod  # noqa: E402
+from core import toolchain, custom, hazard, instgen, userprob, bank, quality, wave as wave_mod, shrink as shrink_mod, endless as endless_mod, diagnose as diag_mod, check as check_mod  # noqa: E402
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 APP = "CO Card"
 
 
@@ -29,7 +29,8 @@ def load(name, path):
     return module
 
 
-MODULES = {"P3": load("p3_judge", ROOT / "p3" / "judge.py"), "P4": load("p4_judge", ROOT / "p4" / "judge.py"),
+MODULES = {"P0": load("p0_judge", ROOT / "p0" / "judge.py"), "P1": load("p1_judge", ROOT / "p1" / "judge.py"),
+           "P2": load("p2_judge", ROOT / "p2" / "judge.py"), "P3": load("p3_judge", ROOT / "p3" / "judge.py"), "P4": load("p4_judge", ROOT / "p4" / "judge.py"),
            "P5": load("p5_judge", ROOT / "p5" / "judge.py"), "P6": load("p6_judge", ROOT / "p6" / "judge.py"),
            "P7": load("p7_judge", ROOT / "p7" / "judge.py")}
 CASE_FILES = {"P3": ROOT / "p3" / "cases.json", "P4": ROOT / "p4" / "cases.json", "P5": ROOT / "p5" / "cases.json",
@@ -83,7 +84,11 @@ def base_manifest():
                 merged[f"{stage}-{key}"] = {**spec, "stage": stage, "key": f"{stage}-{key}"}
             if stage in hazard.STAGE_SET:
                 merged[f"{stage}-HAZARD"] = hazard_spec(stage)
-        CATALOG = merged
+        pre = {}
+        for stage in ("P0", "P1", "P2"):
+            for key, spec in MODULES[stage].manifest().items():
+                pre[f"{stage}-{key}"] = {**spec, "key": f"{stage}-{key}"}
+        CATALOG = {**pre, **merged}
     return CATALOG
 
 
@@ -157,6 +162,8 @@ def run_job(job, source):
                 result = MODULES[stage].judge("HAZARD", source, cases=cases, backend=job["backend"],
                                               on_result=update, label="冒险矩阵")
                 result["custom"] = [{k: v for k, v in info.items() if k != "expected"} for info in infos]
+            elif stage in ("P0", "P1", "P2"):
+                result = MODULES[stage].judge(job["raw"], source, on_result=update)
             elif stage == "P3":
                 result = MODULES["P3"].judge(job["raw"], source, on_result=update)
                 with LOCK:
@@ -182,11 +189,15 @@ def receive_source(request, job_dir, stage):
             raise ValueError("源码路径不存在：" + str(source))
         if stage == "P3" and (not source.is_file() or source.suffix.lower() != ".circ"):
             raise ValueError("P3 需要 .circ 文件")
+        if stage == "P2" and not source.is_file():
+            raise ValueError("P2 请填写 .asm 文件的路径")
+        if stage == "P0" and (not source.is_file() or source.suffix.lower() != ".circ"):
+            raise ValueError("P0 需要 .circ 文件")
         return source, uploaded
     upload = request.get("files", [])
-    if stage == "P3":
+    if stage in ("P0", "P2", "P3"):
         if len(upload) != 1:
-            raise ValueError("P3 只提交一个 .circ 文件")
+            raise ValueError("P2 只提交一个 .asm 文件" if stage == "P2" else stage + " 只提交一个 .circ 文件")
     elif not 1 <= len(upload) <= 200:
         raise ValueError("请选择一个 ZIP，或工程里的 .v / .vh 文件（最多 200 个）")
     total, seen = 0, set()
@@ -195,7 +206,7 @@ def receive_source(request, job_dir, stage):
         relative = Path(name)
         if relative.is_absolute() or ".." in relative.parts or ":" in name:
             raise ValueError("文件名非法：" + name)
-        allowed = (".circ",) if stage == "P3" else (".zip", ".v", ".vh")
+        allowed = (".circ",) if stage in ("P0", "P3") else (".asm", ".s", ".txt", "") if stage == "P2" else (".zip", ".v", ".vh")
         if relative.suffix.lower() not in allowed:
             raise ValueError(f"{relative.name}：只接收 " + "、".join(allowed))
         if name.lower() in seen:
@@ -209,7 +220,7 @@ def receive_source(request, job_dir, stage):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
         uploaded.append({"name": relative.as_posix(), "size": len(content)})
-    if stage == "P3":
+    if stage in ("P0", "P2", "P3"):
         return job_dir / Path(uploaded[0]["name"]), uploaded
     zips = list(job_dir.rglob("*.zip"))
     if zips and (len(zips) != 1 or len(upload) != 1):
@@ -483,6 +494,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, (ROOT / "assets" / name).read_bytes(), kind)
         if path == "/api/problems":
             return self.send(200, manifest())
+        if path == "/api/bank/next":
+            q = parse_qs(url.query)
+            stage = q.get("stage", ["P6"])[0].upper()
+            key = q.get("key", [""])[0]
+            spec = userprob.load_all().get(key)
+            return self.send(200, {"id": bank.next_id(stage, q.get("group", ["past"])[0], userprob.file_of(spec) if spec else None)})
+        if path == "/api/bank/source":
+            return self.send(200, bank.source(parse_qs(url.query).get("key", [""])[0]))
         if path == "/api/status":
             return self.send(200, {**toolchain.status(), "version": VERSION, "app": APP})
         if path == "/api/custom/template":
@@ -553,6 +572,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, {"error": "测试点不存在"})
             if spec["stage"] == "P3":
                 return self.send(404, {"error": "P3 不提供测试点机器码"})
+            if spec["stage"] in ("P0", "P1", "P2"):
+                kind = query.get("kind", ["input"])[0]
+                text = MODULES[spec["stage"]].case_text(spec["id"], case, kind)
+                return self.send(200, text.encode("utf-8"), "text/plain; charset=utf-8")
             base = ROOT / spec["stage"].lower()
             original = query.get("encoding", ["practice"])[0] == "original" and spec.get("original")
             folder = base / spec["path"] / case
@@ -666,6 +689,23 @@ class Handler(BaseHTTPRequestHandler):
                 programs, report = instgen.generate(stage, cs, request.get("name"), int(request.get("seed") or 2026))
                 report["names"] = [c.name for c in cs]
                 return self.send(200, report)
+            if path == "/api/quality":
+                if not ALLOW_SOURCE_PATH:
+                    raise ValueError("公网部署不允许新指令声明")
+                stage = str(request.get("stage", "P6")).upper()
+                return self.send(200, quality.analyze(stage, request.get("customs", ""), int(request.get("seed") or 2026)))
+            if path == "/api/bank/save":
+                if not ALLOW_SOURCE_PATH:
+                    raise ValueError("公网部署不允许保存题目")
+                r = bank.save(str(request.get("stage", "P6")).upper(), request.get("group", ""), request.get("customs", ""),
+                              title=request.get("title", ""), description=request.get("description", ""),
+                              source=request.get("source", ""), note=request.get("note", ""), pid=request.get("id", ""),
+                              auto_tests=request.get("auto_tests") or [], replace=request.get("replace") or None)
+                return self.send(200, r)
+            if path == "/api/bank/delete":
+                if not ALLOW_SOURCE_PATH:
+                    raise ValueError("公网部署不允许删除题目")
+                return self.send(200, bank.delete(request.get("key", "")))
             if path == "/api/user_problems":
                 if not ALLOW_SOURCE_PATH:
                     raise ValueError("公网部署不允许保存题目")
@@ -732,7 +772,7 @@ class Handler(BaseHTTPRequestHandler):
             job_dir = SUBMISSIONS / job_id
             job_dir.mkdir(parents=True)
             source, uploaded = receive_source(request, job_dir, spec["stage"])
-            backend = toolchain.resolve_backend(request.get("backend")) if spec["stage"] != "P3" else "logisim"
+            backend = {"P0": "logisim", "P1": "icarus", "P2": "mars", "P3": "logisim"}.get(spec["stage"]) or toolchain.resolve_backend(request.get("backend"))
             if spec.get("broken"):
                 raise ValueError("这道题的声明文件有误：" + spec["broken"])
             job = dict(id=job_id, kind="problem", problem=key, stage=spec["stage"], raw=spec["id"], encoding=encoding,

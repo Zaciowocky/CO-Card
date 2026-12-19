@@ -95,8 +95,7 @@ def _scratch(stage, custom, rng):
     m = Machine(stage, {}, [custom])
     for r in range(1, 32):
         m.r[r] = rng.getrandbits(32)
-    for a in range(0, 0x3000, 4):
-        m.mem[a:a + 4] = rng.getrandbits(32).to_bytes(4, "little")
+    m.mem[:] = rng.getrandbits(0x3000 * 8).to_bytes(0x3000, "little")     # 一次生成整块随机内存
     m.hi, m.lo = rng.getrandbits(32), rng.getrandbits(32)
     return m
 
@@ -319,6 +318,7 @@ class Builder:
         self.slot = 0
         self.examples = []
         self.focus = 0
+        self.force = None          # 定向测试：dict(fields, values, mem, hilo)，由 quality 的分支覆盖搜索给出
 
     def label(self):
         self.n += 1
@@ -399,7 +399,11 @@ class Builder:
         kinds = _operand_kinds(c.operands)
         regs = list(POOL)
         regs = [r for r in regs if r not in p.implicit]
-        fields, values = _choose_fields(c, kinds, rng, p.config, regs)
+        if self.force:
+            fields, values = dict(self.force["fields"]), dict(self.force["values"])
+            special = None
+        else:
+            fields, values = _choose_fields(c, kinds, rng, p.config, regs)
         dst_fields = [f for f in ("rd", "rt", "rs") if f in fields and (f in p.write_fields)]
         src_fields = [f for f in ("rs", "rt", "rd") if f in fields and f in p.read_fields]
         reg_fs = [f for f in ("rs", "rt", "rd") if f in fields]
@@ -445,7 +449,14 @@ class Builder:
         target = self.label()
         jump_label = target if (p.jumps and p.jump_from) else None
         poke = []
-        if p.loads and rng.random() < 0.6:
+        if self.force:
+            for addr, word in sorted(self.force.get("mem", {}).items()):
+                if MEM <= addr < MEM + REGION + 4:
+                    poke += [f"    li ${TMP[1]}, 0x{word & MASK:08x}", f"    sw ${TMP[1]}, {addr - MEM}(${BASE_REG})"]
+            if self.has_mdu and self.force.get("hilo"):
+                hi, lo = self.force["hilo"]
+                poke += [f"    li ${TMP[1]}, 0x{hi & MASK:08x}", f"    mthi ${TMP[1]}", f"    li ${TMP[1]}, 0x{lo & MASK:08x}", f"    mtlo ${TMP[1]}"]
+        elif p.loads and rng.random() < 0.6:
             addr = None
             if p.offset_base and "rs" in fields:
                 addr = (values.get(fields["rs"], 0) + signed(fields.get("imm", 0), 16)) & MASK
@@ -537,6 +548,8 @@ class Builder:
     def add_snippet(self, mode, distance, special, consumer, tries=40):
         if self.p.jumps and not self.p.jump_from and not (self.p.label or self.p.target) and not getattr(self.custom, "imm_label", False):
             tries = max(tries, 400)           # 这类题每次尝试很便宜，多试几次
+        if self.force:
+            tries = min(tries, 3)             # 定向测试的输入是固定的，多试也一样
         for _ in range(tries):
             try:
                 L, info = self.snippet(mode, distance, special, consumer)

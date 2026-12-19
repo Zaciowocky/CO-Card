@@ -150,6 +150,7 @@ public final class PracticeRunner {
     static void report(String fatal,String hash)throws Exception {
         String verdict=fatal.isEmpty()&&failed==0&&errors==0?"PASS":errors>0||!fatal.isEmpty()?"ERROR":"FAIL";
         StringBuilder m=new StringBuilder("# P3 加指令练习评测\n\n结果：**"+verdict+"**\n\n通过 "+passed+"，电路不匹配 "+failed+"，工具/适配错误 "+errors+"；执行 "+totalCycles+" 周期。\n\n电路 SHA-256：`"+hash+"`\n\n原电路只读；测试 ROM 仅写入仿真状态和结果目录中的副本。无延迟槽，链接值 PC+4。每周期检查有效的八个顶层信号以及真实 PC、GRF、DM、IM 状态；无效总线不强制数值，未使用的物理 $0 寄存器不作为架构错误。\n\n");
+        if(!StorageLayout.dmNote.isEmpty())m.append("说明：").append(StorageLayout.dmNote).append("\n\n");
         if(!fatal.isEmpty())m.append("致命错误：").append(fatal).append("\n\n");
         m.append("| 题号 | 用例 | 状态 | 已执行周期 | 定位 |\n|---|---|---|---|---|\n");
         StringBuilder h=new StringBuilder("<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>P3练习报告</title><style>body{font:16px/1.6 system-ui;max-width:1100px;margin:32px auto;padding:20px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}pre{white-space:pre-wrap;background:#f3f5f7;padding:12px}.PASS{color:#167342}.WA,.ERROR{color:#bd2934}</style><h1>P3加指令练习："+verdict+"</h1><p>通过 "+passed+"，不匹配 "+failed+"，错误 "+errors+"；执行 "+totalCycles+" 周期。</p><p>CPU SHA-256: "+hash+"</p><p>状态错误先检查报告中的信号/存储路径。控制器 type 数值不限，只检查行为。</p>");

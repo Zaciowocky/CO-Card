@@ -210,3 +210,20 @@ body:not(.bal) .main{view-transition-name:ui-main}
 ::view-transition-old(ui-main){animation:.16s var(--ease) both ui-fade-out}
 ::view-transition-new(ui-main){animation:.38s var(--spring) both ui-slide-in}
 @keyframes ui-slide-in{from{opacity:0;transform:translateY(10px)}}
+
+/* 加入题库表单 */
+.bank-form{display:grid;grid-template-columns:auto auto minmax(0,1fr) minmax(0,1fr);gap:14px 18px;align-items:end}
+.bank-form .wide{grid-column:1/-1}
+#gEditing{align-items:center;gap:10px}
+@media(max-width:900px){.bank-form{grid-template-columns:1fr}}
+[hidden]{display:none!important}
+
+/* P2 题面：输入输出与样例；阶段切换里预习阶段和 CPU 阶段之间的分隔 */
+.label-sm{font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 4px}
+.sample2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sample2 pre{max-height:220px;overflow:auto;margin:0}
+.seg button.gap{margin-left:11px}
+.seg button.gap::before{content:"";position:absolute;left:-6px;top:22%;bottom:22%;width:1px;background:var(--line,rgba(127,127,127,.35))}
+.stage-tabs .seg button{padding-left:0;padding-right:0;min-width:0;font-size:12.5px}
+.stage-tabs .seg button.gap{margin-left:9px}
+.stage-tabs .seg button.gap::before{left:-5px}

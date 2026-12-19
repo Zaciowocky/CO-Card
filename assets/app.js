@@ -6,9 +6,10 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('co2.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('co2.' + k, JSON.stringify(v)); } catch {} },
 };
-const STAGES = ['P3', 'P4', 'P5', 'P6', 'P7'];
+const STAGES = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'];
+const PRE_CPU = s => s === 'P0' || s === 'P1' || s === 'P2';
 const STATUS_NAME = {AC: '通过', WA: '答案错误', TLE: '超时', CE: '编译错误', RE: '运行错误'};
-const KIND_NAME = {alu: '运算', alui: '运算', load: '访存', store: '存储', branch: '跳转', mdu: '乘除', custom: '新指令', hazard: '冒险矩阵', user: '我的题库', base: '基础'};
+const KIND_NAME = {alu: '运算', alui: '运算', load: '访存', store: '存储', branch: '跳转', mdu: '乘除', custom: '新指令', hazard: '冒险矩阵', user: '我的题库', base: '基础', asm: '汇编', verilog: 'Verilog', logisim: 'Logisim'};
 const BACKEND_SHORT = {icarus: 'Icarus', 'icarus-native': 'Icarus 本机', isim: 'ISim', 'ise-icarus': 'ISE+Icarus', logisim: 'Logisim'};
 const S = {problems: {}, status: null, stage: store.get('stage', 'P6'), key: null, poll: null, sel: null};
 
@@ -70,13 +71,13 @@ function sourcePicker(root, getStage) {
   const setMode = m => { mode = m; store.set('srcMode', m); root.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); q('path').hidden = m !== 'path'; q('upload').hidden = m !== 'upload'; };
   root.querySelectorAll('.seg button').forEach(b => b.onclick = () => setMode(b.dataset.m));
   q('pathInput').oninput = () => store.set(stageKey(), q('pathInput').value.trim());
-  const accept = () => getStage() === 'P3' ? ['.circ'] : ['.v', '.vh', '.zip'];
+  const accept = () => ['P0', 'P3'].includes(getStage()) ? ['.circ'] : getStage() === 'P2' ? ['.asm', '.s', '.txt'] : ['.v', '.vh', '.zip'];
   const relOf = f => f._rel || f.webkitRelativePath || f.name;
   // 原始选择保存在 picked 里，切换阶段时只重新过滤，不会把已选的文件丢掉
   const setFiles = (list, fresh) => {
     if (fresh) picked = [...list];
     const ok = accept();
-    files = picked.filter(f => ok.some(e => f.name.toLowerCase().endsWith(e)) && !/(^|\/)(isim|_xmsgs|iseconfig|xst|\.git)\//.test(relOf(f)));
+    files = picked.filter(f => (ok.some(e => f.name.toLowerCase().endsWith(e)) || (getStage() === 'P2' && !f.name.includes('.'))) && !/(^|\/)(isim|_xmsgs|iseconfig|xst|\.git)\//.test(relOf(f)));
     const skipped = picked.length - files.length;
     q('list').innerHTML = files.length
       ? `已选择 ${files.length} 个文件：` + files.slice(0, 40).map(f => esc(relOf(f))).join('、') + (files.length > 40 ? '…' : '') + (skipped ? `<span class="faint">（另有 ${skipped} 个无关文件已忽略）</span>` : '')
@@ -114,8 +115,12 @@ function sourcePicker(root, getStage) {
   return {
     refresh() {
       q('pathInput').value = store.get(stageKey(), '');
-      q('hint').textContent = getStage() === 'P3' ? 'P3 提交一个 Logisim .circ 文件' : '工程自带的 testbench 会被自动忽略';
-      q('pathInput').placeholder = getStage() === 'P3' ? '例如 D:\\co\\p3\\CPU.circ' : '例如 D:\\co\\' + getStage().toLowerCase() + '\\my_cpu';
+      const st = getStage();
+      const circ = st === 'P0' || st === 'P3';
+      q('hint').textContent = circ ? st + ' 提交一个 Logisim .circ 文件' : st === 'P2' ? 'P2 提交一个 .asm 汇编文件' : st === 'P1' ? '建议只交这道题的 .v 文件；testbench 会被自动忽略' : '工程自带的 testbench 会被自动忽略';
+      q('pathInput').placeholder = st === 'P3' ? '例如 D:\\co\\p3\\CPU.circ' : st === 'P0' ? '例如 D:\\co\\p0\\crc.circ' : st === 'P2' ? '例如 D:\\co\\p2\\josef.asm' : st === 'P1' ? '例如 D:\\co\\p1\\ALU.v' : '例如 D:\\co\\' + st.toLowerCase() + '\\my_cpu';
+      root.querySelector('[data-r="path"] .lb').textContent = st === 'P2' ? '.asm 文件路径' : circ ? '.circ 文件路径' : st === 'P1' ? '.v 文件 / 目录 / ZIP 路径' : '工程目录 / ZIP / .v 文件路径';
+      root.querySelector('[data-r="drop"] b').textContent = st === 'P2' ? '把 .asm 文件拖到这里' : circ ? '把 .circ 文件拖到这里' : '把 ZIP、.v/.vh 文件或整个工程文件夹拖到这里';
       setFiles(picked);
     },
     async payload() {
@@ -152,14 +157,15 @@ function encodingHtml(bits) {
 }
 function groupOf(spec) {
   if (spec.kind === 'hazard') return '0 生成测试';
-  if (spec.kind === 'user') return spec.pack ? '5 往年题' : '6 我的题库';
-  if (spec.group) return {practice: '2 加指令练习', exam: '3 课上真题', base: '1 基础'}[spec.group] || '4 ' + spec.group;
+  if (spec.kind === 'user') return spec.pack ? '5 ' + (spec.bank_group || '往年题') : '6 我的题库';
+  if (spec.group) return {practice: PRE_CPU(spec.stage) ? '2 课下练习' : '2 加指令练习', exam: '3 课上真题', past: '3 往年题', base: '1 基础'}[spec.group] || '4 ' + spec.group;
   const seg = (spec.path || '').split('/')[1] || '';
   return '5 ' + (seg.replace(/^\d+_/, '') || '题库');
 }
 const bestOf = key => store.get('best.' + key, null);
 function renderStageSeg(el, value, onPick, stages = STAGES) {
-  el.innerHTML = stages.map(s => `<button data-s="${s}" class="${s === value ? 'on' : ''}">${s}</button>`).join('');
+  const split = stages.some(PRE_CPU) && stages.some(s => !PRE_CPU(s));
+  el.innerHTML = stages.map((s, i) => `<button data-s="${s}" class="${s === value ? 'on' : ''}${split && i && PRE_CPU(stages[i - 1]) && !PRE_CPU(s) ? ' gap' : ''}" title="${PRE_CPU(s) ? '课前预习阶段' : 'CPU 设计阶段'}">${s}</button>`).join('');
   el.querySelectorAll('button').forEach(b => b.onclick = () => { el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); onPick(b.dataset.s); });
 }
 function renderList() {
@@ -194,11 +200,15 @@ function selectProblem(key) {
     ${encodingHtml(p.encoding_bits)}
     ${p.encoding_note ? `<div class="muted" style="margin-bottom:8px">${esc(p.encoding_note)}</div>` : ''}
     <div class="desc">${esc(p.description || '')}</div>
+    ${p.io ? `<div class="label-sm">输入输出</div><pre class="code" style="white-space:pre-wrap">${esc(p.io)}</pre>` : ''}
+    ${p.sample_in !== undefined ? `<div class="sample2"><div><div class="label-sm">样例输入</div><pre class="code">${esc(p.sample_in)}</pre></div><div><div class="label-sm">样例输出</div><pre class="code">${esc(p.sample_out)}</pre></div></div>` : ''}
     ${p.rtl ? `<details open><summary>参考语义</summary><pre class="code" style="margin-top:8px">${esc(p.rtl)}</pre></details>` : ''}
     ${p.other ? `<details><summary>补充说明</summary><div class="desc" style="margin-top:6px">${esc(p.other)}</div></details>` : ''}
-    <div class="row" style="margin-top:12px"><span class="tag">${cases.length} 个测试点</span>${p.source ? `<span class="tag">${esc(p.source)}</span>` : ''}${p.original ? '<span class="tag">有原平台编码</span>' : ''}</div>`;
+    <div class="row" style="margin-top:12px"><span class="tag">${cases.length} 个测试点</span>${p.steps ? `<span class="tag">步数上限 ${p.steps.toLocaleString()}</span>` : ''}${p.compare === 'tokens' ? '<span class="tag" title="输入输出格式是推断的，只比较空白分隔的内容">宽松比较</span>' : ''}${p.source ? `<span class="tag">${esc(p.source)}</span>` : ''}${p.original ? '<span class="tag">有原平台编码</span>' : ''}
+      ${p.kind === 'user' && !p.broken ? '<span class="grow"></span><button class="btn sm" id="pEdit">编辑题目</button><button class="btn sm ghost" id="pDel">删除</button>' : ''}</div>`;
+  if ($('#pEdit')) { $('#pEdit').onclick = () => bankEdit(key); $('#pDel').onclick = () => bankDelete(key); }
   $('#submitBox').innerHTML = `<div id="jSource"></div>
-    ${p.stage !== 'P3' ? `<div><label class="lb">工具链</label><select class="input" id="jBackend" style="width:100%"></select></div>` : '<div class="faint">P3 使用随包的 Logisim 引擎（需要 Java）</div>'}
+    ${p.stage === 'P0' ? '<div class="faint">P0 使用随包的 Logisim 2.7.1 驱动顶层引脚（需要 Java），逐步和参考模型比较</div>' : p.stage === 'P1' ? '<div class="faint">P1 按端口自动生成 testbench，用随包 Icarus 仿真，逐周期和参考模型比较</div>' : p.stage === 'P2' ? '<div class="faint">P2 使用随包的 MARS 4.5 运行（需要 Java），和参考答案逐行比较输出</div>' : p.stage !== 'P3' ? `<div><label class="lb">工具链</label><select class="input" id="jBackend" style="width:100%"></select></div>` : '<div class="faint">P3 使用随包的 Logisim 引擎（需要 Java）</div>'}
     ${p.original ? `<div><label class="lb">编码</label><select class="input" id="jEnc" style="width:100%"><option value="practice">练习编码</option><option value="original">原平台存档编码</option></select></div>` : ''}
     ${(p.kind === 'hazard' || p.kind === 'user') ? `<div><label class="lb">随机种子（换一个数字就是一套新测试）</label><input class="input" id="jSeed" type="number" value="${store.get('seed', 2026)}" style="width:100%"></div>` : ''}
     <button class="btn primary" id="jSubmit">提交评测 <span class="kbd">Ctrl+Enter</span></button>`;
@@ -310,14 +320,17 @@ function renderJob(el, job, spec) {
 }
 function pointDetailHtml(r, job) {
   let h = `<div class="detail"><h4><span class="status-${r.status}">${r.status} · ${STATUS_NAME[r.status] || ''}</span>　测试点 ${esc(r.id)}　<span class="muted" style="font-weight:500">${esc(r.title || '')}</span></h4>`;
-  h += `<div>${esc(r.message || '')}${r.cycles ? `<span class="faint">　用时 ${r.cycles} 周期${r.budget ? ' / 上限 ' + r.budget : ''}</span>` : ''}</div>`;
-  if (r.expected !== undefined) h += `<div class="diff"><span class="k">期望</span><span class="exp">${esc(r.expected)}</span><span class="k">实际</span><span class="act">${esc(r.actual)}</span>${r.index ? `<span class="k">位置</span><span>${r.stream === '*' ? '内存写入' : r.stream === '$' ? '寄存器写入' : '写入'}第 ${r.index} 条</span>` : ''}</div>`;
+  const unit = job.stage === 'P2' ? '步' : '周期';
+  h += `<div>${esc(r.message || '')}${r.cycles ? `<span class="faint">　用时 ${r.cycles.toLocaleString()} ${unit}${r.budget ? ' / 上限 ' + r.budget.toLocaleString() : ''}</span>` : ''}</div>`;
+  if (r.expected !== undefined) h += `<div class="diff"><span class="k">期望</span><span class="exp">${esc(r.expected)}</span><span class="k">实际</span><span class="act">${esc(r.actual)}</span>${r.index ? `<span class="k">位置</span><span>${PRE_CPU(job.stage) ? esc(r.message) : (r.stream === '*' ? '内存写入' : r.stream === '$' ? '寄存器写入' : '写入') + '第 ' + r.index + ' 条'}</span>` : ''}</div>`;
   if (r.where && r.where.length) h += '<div class="muted" style="font-size:13px">' + r.where.map(w => `${w.role}：<span class="mono">@${esc(w.pc)}</span>　${esc(w.asm || '（不在程序清单中）')}`).join('<br>') + '</div>';
   if (r.hints && r.hints.length) h += '<ul class="hints">' + r.hints.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>';
   if (r.window && r.window.length) h += '<div class="lb" style="margin-top:10px">出错位置附近的程序</div><div class="window">' + r.window.map(w => `<div class="${w.focus ? 'focus' : ''}"><span>${esc(w.pc)}</span><span>${esc(w.asm)}</span></div>`).join('') + '</div>';
-  if (r.detail) h += `<details style="margin-top:10px" ${r.status === 'CE' ? '' : ''}><summary class="muted">原始输出</summary><pre class="code" style="margin-top:8px">${esc(r.detail)}</pre></details>`;
-  if (job.stage !== 'P3' && r.status !== 'CE' && job.state === 'done') h += `<div class="row" style="margin-top:12px"><button class="btn sm primary" data-wave="1">查看波形 / 流水线时间线</button>${r.status !== 'AC' ? '<button class="btn sm" data-shrink="1">缩到最小</button>' : ''}<span class="faint" style="font-size:12px">都会用你当前的源码重新仿真</span></div><div data-r="shrink"></div><div data-r="wave" class="wave-box"></div>`;
-  if (job.kind === 'problem' && job.stage !== 'P3' && !(S.problems[job.problem] || {}).generated)
+  if (r.detail) h += `<details style="margin-top:10px" ${r.status === 'CE' ? '' : ''}><summary class="muted">${job.stage === 'P2' && r.status !== 'CE' && r.status !== 'RE' ? '你的程序的输出' : PRE_CPU(job.stage) && r.status === 'WA' ? '出错位置的输入' : '原始输出'}</summary><pre class="code" style="margin-top:8px">${esc(r.detail)}</pre></details>`;
+  if (job.stage !== 'P3' && !PRE_CPU(job.stage) && r.status !== 'CE' && job.state === 'done') h += `<div class="row" style="margin-top:12px"><button class="btn sm primary" data-wave="1">查看波形 / 流水线时间线</button>${r.status !== 'AC' ? '<button class="btn sm" data-shrink="1">缩到最小</button>' : ''}<span class="faint" style="font-size:12px">都会用你当前的源码重新仿真</span></div><div data-r="shrink"></div><div data-r="wave" class="wave-box"></div>`;
+  if (job.kind === 'problem' && PRE_CPU(job.stage))
+    h += `<div class="row" style="margin-top:12px"><button class="btn sm" data-view="input">查看输入</button><button class="btn sm" data-view="expected">查看期望输出</button></div><div data-r="view" style="margin-top:10px"></div>`;
+  else if (job.kind === 'problem' && job.stage !== 'P3' && !(S.problems[job.problem] || {}).generated)
     h += `<div class="row" style="margin-top:12px"><button class="btn sm" data-view="asm">查看测试程序</button><button class="btn sm" data-view="expected">查看期望输出</button><button class="btn sm" data-view="code">下载 code.txt</button></div><div data-r="view" style="margin-top:10px"></div>`;
   return h + '</div>';
 }
@@ -775,7 +788,7 @@ def cco(cpu, rd, rs, rt):
 <li>编码位数不是 32：生成时会报错并告诉你算出来是几位。</li>
 </ul>`;
 
-const G = {stage: store.get('gStage', 'P6'), seed: store.get('gSeed', 2026), name: null, report: null};
+const G = {stage: store.get('gStage', 'P6'), seed: store.get('gSeed', 2026), name: null, report: null, quality: null, editing: null};
 let genPicker;
 function genNames() { return [...$('#gText').value.matchAll(/@instr\(\s*["'](\w+)/g)].map(m => m[1]); }
 function initGen() {
@@ -797,7 +810,9 @@ function initGen() {
   fillBackendSelect($('#gBackend'));
   $('#gGen').onclick = genGenerate;
   $('#gRun').onclick = genRun;
-  $('#gSave').onclick = genSave;
+  $('#gSave').onclick = () => bankOpenForm();
+  $('#gQualityBtn').onclick = () => genQuality();
+  initBankForm();
 }
 async function genGenerate() {
   const el = $('#gResult'), btn = $('#gGen');
@@ -830,17 +845,133 @@ async function genRun() {
     watchJob(id, $('#gJob'), null);
   } catch (e) { toast(e.message, 5000); } finally { btn.disabled = false; }
 }
-async function genSave() {
+
+/* ---------------- 检查质量 & 加入题库 */
+const GROUP_NAME = {past: '往年题', mock: '模拟题', mine: '我的题库'};
+function qualityFresh() { return G.quality && G.quality.text === $('#gText').value && G.quality.stage === G.stage; }
+async function genQuality(silent) {
+  const card = $('#gQualityCard'), el = $('#gQuality'), btn = $('#gQualityBtn');
+  if (!genNames().length) { toast('先写好新指令声明'); return null; }
+  card.hidden = false; btn.disabled = true;
+  el.innerHTML = '<div class="row"><span class="spin"></span> 正在检查：跑分支覆盖、补测试点、做变异测试（一般 5–20 秒）…</div>';
+  try {
+    const text = $('#gText').value;
+    const rep = await api('/api/quality', {stage: G.stage, customs: text, seed: G.seed});
+    G.quality = {text, stage: G.stage, report: rep};
+    el.innerHTML = qualityHtml(rep);
+    bankSummary();
+    return rep;
+  } catch (e) { el.innerHTML = `<div class="err-box">${esc(e.message)}</div>`; G.quality = null; return null; }
+  finally { btn.disabled = false; }
+}
+function qualityHtml(r) {
+  const c = r.coverage, m = r.mutation;
+  const full = c.covered === c.total, all = m.killed === m.total;
+  const mark = ok => ok ? '<span style="color:var(--ac)">✓</span>' : '<span style="color:var(--wa)">✗</span>';
+  let h = `<div class="row" style="gap:8px;margin-bottom:14px">
+      <span class="tag" style="${full ? 'color:var(--ac);background:var(--ac-bg)' : 'color:var(--tle);background:var(--tle-bg)'}">分支覆盖 ${c.covered} / ${c.total}</span>
+      <span class="tag" style="${all ? 'color:var(--ac);background:var(--ac-bg)' : 'color:var(--tle);background:var(--tle-bg)'}">能抓住 ${m.killed} / ${m.total} 种常见写错</span>
+      <span class="tag">共 ${r.points} 个测试点${r.added.length ? `（自动补充 ${r.added.length} 个）` : ''}</span></div>`;
+  if (c.items.length) {
+    h += `<table class="table" style="margin-bottom:14px"><thead><tr><th>条件</th><th style="width:70px">为真</th><th style="width:70px">为假</th></tr></thead><tbody>`
+      + c.items.map(it => `<tr><td class="mono">${esc(it.cond)}</td><td>${it.guard ? '<span class="faint">不需要</span>' : mark(it.true)}</td><td>${mark(it.false)}</td></tr>`).join('')
+      + '</tbody></table>';
+    if (c.items.some(it => it.guard)) h += '<div class="faint" style="font-size:12.5px;margin:-6px 0 12px">“不需要”：分支里只有 raise，表示题目保证不会出现这种输入。</div>';
+  } else h += '<div class="faint" style="margin-bottom:12px">语义里没有 if / while 判断，不需要分支覆盖。</div>';
+  if (r.added.length) h += `<div style="margin-bottom:12px"><b>自动补充的测试点</b><ul style="margin:6px 0 0 18px">${r.added.map(a => `<li>${esc(a.title)}</li>`).join('')}</ul>
+      <div class="faint" style="font-size:12.5px;margin-top:4px">加入题库时一起保存（文件里的 AUTO_TESTS）。</div></div>`;
+  if (m.survivors.length) h += `<div><b>这些写错还测不出来</b><ul style="margin:6px 0 0 18px">${m.survivors.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <div class="faint" style="font-size:12.5px;margin-top:4px">已经搜过能区分它们的输入但没找到，多半是和原语义等价的写法。确实不等价的话，可以在声明后面手写 TESTS 补一个测试。</div></div>`;
+  else if (m.total) h += '<div class="faint">常见写错都能被这套测试抓出来。</div>';
+  return h;
+}
+function initBankForm() {
+  $$('#bGroup button').forEach(b => b.onclick = () => { $$('#bGroup button').forEach(x => x.classList.toggle('on', x === b)); bankGroupChanged(); });
+  $('#bCancel').onclick = () => { $('#gSaveCard').hidden = true; if (G.editing) { G.editing = null; bankBanner(); } };
+  $('#bSave').onclick = bankSave;
+  bankBanner();
+}
+function bankGroup() { const b = $('#bGroup button.on'); return b ? b.dataset.g : 'past'; }
+async function bankGroupChanged(keepId) {
+  const g = bankGroup();
+  $('#bIdRow').hidden = g === 'mine';
+  if (g === 'mine' || keepId) return;
+  try {
+    const r = await api(`/api/bank/next?stage=${G.stage}&group=${g}&key=${encodeURIComponent(G.editing || '')}`);
+    $('#bId').value = r.id;
+  } catch (e) { toast(e.message); }
+}
+function bankSummary() {
+  const el = $('#bQuality'); if (!el) return;
+  if (!qualityFresh()) { el.innerHTML = '<span class="faint">保存前会先自动检查一次质量（分支覆盖、变异测试），并把补充的测试点一起存进去。</span>'; return; }
+  const r = G.quality.report, c = r.coverage, m = r.mutation;
+  el.innerHTML = `质量：分支覆盖 ${c.covered}/${c.total}，能抓住 ${m.killed}/${m.total} 种常见写错${r.added.length ? `，会一起保存自动补充的 ${r.added.length} 个测试点` : ''}。`;
+}
+function bankBanner() {
+  const el = $('#gEditing');
+  el.hidden = !G.editing;
+  if (G.editing) el.innerHTML = `正在编辑题库里的 <b class="mono">${esc(G.editing)}</b>：保存会替换原题（可以换分组），旧文件放进回收站。<span class="grow"></span><button class="btn sm" id="gEditQuit">不编辑了</button>`;
+  if ($('#gEditQuit')) $('#gEditQuit').onclick = () => { G.editing = null; bankBanner(); $('#gSaveCard').hidden = true; };
+}
+function bankOpenForm(src) {
   const names = genNames();
   if (!names.length) { toast('先写好新指令声明'); return; }
-  const title = prompt('题目名称（显示在题库里）', names[0]);
-  if (title === null) return;
-  const description = prompt('题目描述（可留空；之后可以直接编辑 user_problems 里的文件）', '') || '';
+  $('#gSaveCard').hidden = false;
+  const g = src ? src.group : store.get('bGroup', 'past');
+  $$('#bGroup button').forEach(x => x.classList.toggle('on', x.dataset.g === g));
+  if (src) {
+    $('#bId').value = src.id || ''; $('#bTitle').value = src.title || ''; $('#bSource').value = src.source || '';
+    $('#bDesc').value = src.description || ''; $('#bNote').value = src.note || '';
+    bankGroupChanged(true);
+  } else {
+    if (!$('#bTitle').value) $('#bTitle').value = names[0];
+    bankGroupChanged();
+  }
+  bankSummary();
+  $('#gSaveCard').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+async function bankSave() {
+  const btn = $('#bSave'), g = bankGroup();
+  btn.disabled = true;
   try {
-    const r = await api('/api/user_problems', {stage: G.stage, title, description, customs: $('#gText').value});
+    if (!qualityFresh()) {
+      $('#bQuality').innerHTML = '<span class="row"><span class="spin"></span> 先检查质量…</span>';
+      if (!(await genQuality())) return;
+    }
+    const r = await api('/api/bank/save', {stage: G.stage, group: g, customs: $('#gText').value, id: $('#bId').value.trim().toUpperCase(),
+      title: $('#bTitle').value, source: $('#bSource').value, description: $('#bDesc').value, note: $('#bNote').value,
+      auto_tests: G.quality.report.added, replace: G.editing});
+    store.set('bGroup', g);
     S.problems = await api('/api/problems');
-    toast(`已保存：user_problems/${r.file}，在 ${G.stage} 题库的“我的题库”里`, 5000);
+    G.editing = null; bankBanner();
+    $('#gSaveCard').hidden = true;
+    toast(`已加入 ${G.stage} ${GROUP_NAME[g]}：${r.key}` + (r.warnings.length ? `（提醒：${r.warnings.join('；')}）` : ''), 6000);
     renderList();
+  } catch (e) { toast(e.message, 7000); }
+  finally { btn.disabled = false; }
+}
+async function bankEdit(key) {
+  try {
+    const src = await api('/api/bank/source?key=' + encodeURIComponent(key));
+    G.stage = src.stage; store.set('gStage', src.stage);
+    $('#gText').value = src.decl; store.set('gText', src.decl);
+    renderStageSeg($('#gStage'), G.stage, s => { G.stage = s; store.set('gStage', s); genPicker.refresh(); }, ['P4', 'P5', 'P6', 'P7']);
+    G.editing = key; G.quality = null;
+    uiVT(() => showPage('gen'));
+    bankBanner();
+    $('#gQualityCard').hidden = true;
+    bankOpenForm(src);
+  } catch (e) { toast(e.message, 5000); }
+}
+async function bankDelete(key) {
+  const p = S.problems[key];
+  if (!confirm(`删除 ${key} ${p ? p.name : ''}？\n文件会移到回收站（problem_pack/_trash 或 user_problems/_trash），需要时可以拿回来。`)) return;
+  try {
+    const r = await api('/api/bank/delete', {key});
+    S.problems = await api('/api/problems');
+    const next = Object.keys(S.problems).find(k => S.problems[k].stage === (p ? p.stage : S.stage));
+    toast(`已删除，文件在 ${r.trash}`, 5000);
+    selectProblem(next);
   } catch (e) { toast(e.message, 5000); }
 }
 

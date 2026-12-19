@@ -22,14 +22,36 @@ final class StorageLayout {
         }
     }
     final List<Slot> slots=new ArrayList<>();
+    /** 电路里所有 RAM 的路径（课程允许 DM 用多块 RAM 搭，比如按字节拆成 4 块 8 位 RAM）。 */
+    final List<String> rams=new ArrayList<>();
+    /** DM 不是“单独一块 32 位 RAM”时不逐周期核对 DM 内容，只核对顶层 MemWrite/MemAddr/MemData；这里写原因。 */
+    static String dmNote="";
     StorageLayout(P3Judge.Simulator sim,Path output)throws Exception {
-        scan(sim,sim.main,new ArrayList<Component>(),"main");
-        int pc=0,ram=0,rom=0;Set<Integer> regs=new HashSet<>();
-        for(Slot s:slots){if(s.role.equals("PC"))pc++;else if(s.role.equals("DM"))ram++;else if(s.role.equals("IM"))rom++;else if(s.reg>=0)regs.add(s.reg);}
-        if(pc!=1||ram!=1||rom!=1||!regs.containsAll(range(1,32)))throw new P3Judge.TestError("内部存储自动识别不完整：PC="+pc+", RAM="+ram+", ROM="+rom+", GRF="+regs.size()+"。需要独立 PC 模块及带 A1/A2、RD1/RD2 的 GRF（31/32 个 Register）。");
+        dmNote="";
+        try { build(sim); }
+        catch(P3Judge.TestError e) {
+            if(e.getMessage()!=null&&e.getMessage().startsWith("IM 应为"))throw e;
+            // 课程只要求顶层 8 个信号；内部结构认不出来（扁平电路、GRF 没有单独子电路等）时退回到和官方一样只核对顶层信号
+            slots.clear();rams.clear();
+            dmNote="没能自动识别电路内部的 PC / GRF / DM（"+e.getMessage()+"）。课程只要求顶层 8 个信号，所以这次只核对 Instr、pc、RegWrite/RegAddr/RegData、MemWrite/MemAddr/MemData，不逐周期核对内部寄存器和存储器。";
+        }
         StringBuilder b=new StringBuilder("path,kind,role,words,encoding\n");
         for(Slot s:slots)b.append('"').append(s.path).append("\",").append(s.kind).append(',').append(s.role).append(',').append(s.count).append(',').append(s.role.equals("PC")?"PC xor "+Integer.toHexString(s.xor):"direct").append('\n');
         P3Judge.write(output.resolve("storage_map.csv"),b.toString());
+    }
+    void build(P3Judge.Simulator sim)throws Exception {
+        scan(sim,sim.main,new ArrayList<Component>(),"main");
+        int dmSlots=0;for(Slot s:slots)if(s.role.equals("DM"))dmSlots++;
+        if(rams.size()!=1||dmSlots!=1) {
+            slots.removeIf(s->s.role.equals("DM"));
+            dmNote=rams.isEmpty()?"电路里没有 RAM，未核对 DM 内部内容。"
+                :"DM 由 "+rams.size()+" 块 RAM 组成"+(dmSlots==0?"（不是 32 位 × 3072~4096 字）":"")+"，课程允许这种写法；评测不逐周期核对 DM 内部内容，"
+                 +"改为和官方评测机一样只核对顶层 MemWrite/MemAddr/MemData，读出的数据通过 RegData 和 GRF 检查。";
+        }
+        int pc=0,ram=0,rom=0;Set<Integer> regs=new HashSet<>();
+        for(Slot s:slots){if(s.role.equals("PC"))pc++;else if(s.role.equals("DM"))ram++;else if(s.role.equals("IM"))rom++;else if(s.reg>=0)regs.add(s.reg);}
+        if(rom!=1)throw new P3Judge.TestError("IM 应为唯一一块 4096 × 32 位的 ROM（找到 "+rom+" 块）");
+        if(pc!=1||ram>1||!regs.containsAll(range(1,32)))throw new P3Judge.TestError("内部存储自动识别不完整：PC="+pc+", GRF="+regs.size()+"。需要独立 PC 模块及带 A1/A2、RD1/RD2 的 GRF（31/32 个 Register）。");
     }
     static List<Integer> range(int a,int b){List<Integer> l=new ArrayList<>();while(a<b)l.add(a++);return l;}
     static Object contents(Object data)throws Exception {if(data==null)throw new P3Judge.TestError("RAM state not initialized");Method m=data.getClass().getMethod("getContents");m.setAccessible(true);return m.invoke(data);}
@@ -78,7 +100,10 @@ final class StorageLayout {
                 CircuitState root=new CircuitState(sim.project,sim.main);root.getPropagator().propagate();
                 Object memory=kind.equals("ROM")?c.getAttributeSet().getValue(Rom.CONTENTS_ATTR):contents(s.state(root).getData(c));
                 HexModel model=(HexModel)memory;s.count=(int)model.getLastOffset()+1;
-                if(model.getValueWidth()!=32||(kind.equals("ROM")?s.count!=4096:s.count<3072||s.count>4096))throw new P3Judge.TestError("存储器尺寸不匹配："+s.path);
+                if(kind.equals("RAM")) {
+                    rams.add(s.path+"（"+model.getValueWidth()+" 位 × "+s.count+"）");
+                    if(model.getValueWidth()!=32||s.count<3072||s.count>4096)continue;     // 不是标准的单块 DM：不逐周期核对
+                } else if(model.getValueWidth()!=32||s.count!=4096)throw new P3Judge.TestError("IM 应为 4096 × 32 位的 ROM："+s.path);
                 s.role=kind.equals("ROM")?"IM":"DM";
             }
             slots.add(s);

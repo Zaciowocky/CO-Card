@@ -27,7 +27,7 @@ _lock = threading.Lock()
 
 def _meta(text):
     meta = {}
-    for key in ("STAGE", "ID", "TITLE", "DESCRIPTION", "SOURCE", "NOTE"):
+    for key in ("STAGE", "ID", "GROUP", "TITLE", "DESCRIPTION", "SOURCE", "NOTE"):
         m = re.search(rf'^{key}\s*=\s*(\"\"\"(.*?)\"\"\"|"([^"\n]*)"|\'([^\'\n]*)\')', text, re.S | re.M)
         if m:
             meta[key.lower()] = next(g for g in m.groups()[1:] if g is not None).strip()
@@ -67,7 +67,9 @@ def _load_one(path, pack):
     titles = [t[2] for t in instgen.TEMPLATE]
     extras = custom.extra_tests(_strip_meta(text))
     titles += [t for t, _ in extras]
+    bank_group = "我的题库" if not pack else ("模拟题" if meta.get("group") == "模拟题" else "往年题")
     spec = dict(id=pid, key=f"{stage}-{pid}", stage=stage, kind="user", generated=True, group="user", pack=pack,
+                bank_group=bank_group,
                 file=path.name, description=meta.get("description", ""),
                 source=meta.get("source", "往年题" if pack else "我的题库"),
                 other=meta.get("note", "") or "测试点由评测机按题库模板自动生成，期望由文件里的语义算出。", original=None,
@@ -85,7 +87,7 @@ def _load_one(path, pack):
 
 
 def _strip_meta(text):
-    return re.sub(r'^(STAGE|ID|TITLE|DESCRIPTION|SOURCE|NOTE)\s*=\s*(\"\"\".*?\"\"\"|"[^"\n]*"|\'[^\'\n]*\')', "", text, flags=re.S | re.M)
+    return re.sub(r'^(STAGE|ID|GROUP|TITLE|DESCRIPTION|SOURCE|NOTE)\s*=\s*(\"\"\".*?\"\"\"|"[^"\n]*"|\'[^\'\n]*\')', "", text, flags=re.S | re.M)
 
 
 def _pattern(text, name):

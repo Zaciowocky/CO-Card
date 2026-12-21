@@ -1,0 +1,116 @@
+{
+ "ae": {
+  "file": "P5_ae.py",
+  "hash": "161c17187702de82",
+  "template": "ae $t1,100",
+  "encoding": "011111 fffff 00000 sssss sssss ssssss"
+ },
+ "bao": {
+  "file": "P5_bao.py",
+  "hash": "b7d266a70223a790",
+  "template": "bao $t1,$t2,label",
+  "encoding": "011001 fffff sssss ttttt ttttt tttttt"
+ },
+ "bcl": {
+  "file": "P5_bcl.py",
+  "hash": "ec51d8183f543029",
+  "template": "bcl $t1,$t2,label",
+  "encoding": "011010 fffff sssss ttttt ttttt tttttt"
+ },
+ "bgeal": {
+  "file": "P5_bgeal.py",
+  "hash": "14b6a810d5a2e402",
+  "template": "bgeal $t1,$t2,label",
+  "encoding": "011000 fffff sssss ttttt ttttt tttttt"
+ },
+ "bgtzl": {
+  "file": "P5_bgtzl.py",
+  "hash": "d8ff039b3a747ad9",
+  "template": "bgtzl $t1,label",
+  "encoding": "010111 fffff 00000 sssss sssss ssssss"
+ },
+ "bmoal": {
+  "file": "P5_bmoal.py",
+  "hash": "fee3510de606246d",
+  "template": "bmoal $t1,label",
+  "encoding": "011011 fffff 00000 sssss sssss ssssss"
+ },
+ "cabc": {
+  "file": "P5_cabc.py",
+  "hash": "386f83471627976b",
+  "template": "cabc $t1,$t2,label",
+  "encoding": "011110 fffff sssss ttttt ttttt tttttt"
+ },
+ "clo": {
+  "file": "P5_clo.py",
+  "hash": "96eee197d6f0e9ad",
+  "template": "clo $t1,$t2",
+  "encoding": "011100 sssss 00000 fffff 00000 100001"
+ },
+ "lwtxr": {
+  "file": "P5_lwtxr.py",
+  "hash": "cf5fdb29b68d1f52",
+  "template": "lwtxr $t1,-100($t2)",
+  "encoding": "010100 ttttt fffff sssss sssss ssssss"
+ },
+ "movz": {
+  "file": "P5_movz.py",
+  "hash": "836347406dc9a15d",
+  "template": "movz $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 001010"
+ },
+ "swep": {
+  "file": "P5_swep.py",
+  "hash": "b39c6b72246bcba0",
+  "template": "swep $t1,-100($t2)",
+  "encoding": "011101 ttttt fffff sssss sssss ssssss"
+ },
+ "bsnz": {
+  "file": "P6_bsnz.py",
+  "hash": "c998b90444b0b1ad",
+  "template": "bsnz $t1,$t2,label",
+  "encoding": "111100 fffff sssss ttttt ttttt tttttt"
+ },
+ "btd": {
+  "file": "P6_btd.py",
+  "hash": "1f26ab2aa7e6a313",
+  "template": "btd $t1,$t2,-100",
+  "encoding": "111101 fffff sssss ttttt ttttt tttttt"
+ },
+ "btheq": {
+  "file": "P6_btheq.py",
+  "hash": "8cebe71c5e7cbb0a",
+  "template": "btheq $t1,$t2,label",
+  "encoding": "011101 fffff sssss ttttt ttttt tttttt"
+ },
+ "dhl": {
+  "file": "P6_dhl.py",
+  "hash": "a9513d156ba4bf9e",
+  "template": "dhl $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 111101"
+ },
+ "jml": {
+  "file": "P6_jml.py",
+  "hash": "3d8f3ac3b4f64825",
+  "template": "jml $t1,$t2,100",
+  "encoding": "111110 fffff sssss ttttt ttttt tttttt"
+ },
+ "lch": {
+  "file": "P6_lch.py",
+  "hash": "ce89df0d3fdd63f4",
+  "template": "lch $t1,-100($t2)",
+  "encoding": "111111 ttttt fffff sssss sssss ssssss"
+ },
+ "movp": {
+  "file": "P6_movp.py",
+  "hash": "fb722bfe9a890599",
+  "template": "movp $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 101100"
+ },
+ "wtd": {
+  "file": "P6_wtd.py",
+  "hash": "88684c8c4faa7e2c",
+  "template": "wtd $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 111100"
+ }
+}

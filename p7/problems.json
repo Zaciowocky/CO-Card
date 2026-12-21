@@ -48,11 +48,11 @@
     "count": 24
   },
   "Q12": {
-    "name": "Bad_Flash",
+    "name": "flash_wear",
     "count": 24
   },
   "Q13": {
-    "name": "Write_Protect",
+    "name": "Trap",
     "count": 24
   }
 }

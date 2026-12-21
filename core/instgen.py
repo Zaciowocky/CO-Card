@@ -333,6 +333,12 @@ class Builder:
         for k in range(0, REGION + 0x40, 4):
             L.append(f"    li ${TMP[0]}, 0x{self.rng.getrandbits(32):08x}")
             L.append(f"    sw ${TMP[0]}, {k}(${BASE_REG})")
+        if self.has_mdu and self.p.hilo:
+            # 新指令会读 / 写 HI、LO 时，先放上非零值：否则“条件不成立时 HI/LO 不变”和“写成 0”分不出来
+            L.append(f"    li ${TMP[0]}, 0x{self.rng.getrandbits(32):08x}")
+            L.append(f"    mthi ${TMP[0]}")
+            L.append(f"    li ${TMP[0]}, 0x{self.rng.getrandbits(32):08x}")
+            L.append(f"    mtlo ${TMP[0]}")
         self.lines += L
 
     # 汇编 + 参考模型跑一遍
@@ -541,7 +547,8 @@ class Builder:
             a = (addr & ~3) - MEM
             if -32768 <= a < 32768:
                 out.append(f"    lw ${OBS[0]}, {a}(${BASE_REG})")
-        if trace["hilo"] is not None and self.has_mdu:
+        # 会写 HI/LO 的指令：这一次没写也要读出来看，否则“该不写却写了”的错误发现不了
+        if self.has_mdu and (trace["hilo"] is not None or self.p.hilo):
             out += [f"    mfhi ${OBS[1]}", f"    mflo ${OBS[2]}"]
         return out
 
@@ -638,6 +645,9 @@ def generate(stage, customs, name=None, seed=2026, points=24):
         b = Builder(stage, custom, prof, random.Random(rng0.getrandbits(32) ^ k), customs)
         if mode == "regress" and hazard_programs:
             b.lines += [l for l in hazard_programs[k % len(hazard_programs)][1].splitlines()]
+            # 语义里固定读写的寄存器（如栈顶 $29）也要先赋合法值，和其他测试点一致
+            for r in prof.implicit:
+                b.lines.append(f"    li ${r}, 0x{0x1000 + 4 * b.rng.randrange(64):08x}")
         else:
             b.init()
         made = 0

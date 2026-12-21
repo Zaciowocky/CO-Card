@@ -16,9 +16,9 @@ from urllib.parse import urlsplit, parse_qs, unquote, quote
 ROOT = Path(__file__).resolve().parent
 import sys
 sys.path.insert(0, str(ROOT))
-from core import toolchain, custom, hazard, instgen, userprob, bank, quality, wave as wave_mod, shrink as shrink_mod, endless as endless_mod, diagnose as diag_mod, check as check_mod  # noqa: E402
+from core import toolchain, custom, hazard, instgen, userprob, bank, quality, wave as wave_mod, shrink as shrink_mod, endless as endless_mod, diagnose as diag_mod, check as check_mod, isefix, classgen  # noqa: E402
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 APP = "CO Card"
 
 
@@ -71,6 +71,276 @@ def hazard_spec(stage):
     }
 
 
+def rtl_parse(req):
+    """题面识别：名字、写法、编码、RTL、描述。认不出的留空。"""
+    from core import rtl
+    st = rtl.parse_statement(req.get("text", ""))
+    name = st.get("name") or ""
+    syntax, pattern, todo = rtl.syntax_and_pattern(name or "newinstr", st.get("operands"), st.get("encoding") or [],
+                                                  rtl.changes_pc(st.get("rtl")))
+    if not st.get("encoding"):
+        pattern, todo = "", ["encoding"]
+    if not st.get("rtl"):                          # 没认出“操作”一节：整段当 RTL（同学自己写的就是这种）
+        st["rtl"] = req.get("text", "")
+    return dict(name=name, syntax=syntax if name else "", pattern=pattern, todo=todo, stage=st.get("stage"),
+                rtl=st["rtl"], description=st.get("description", ""), notes=st.get("notes", ""),
+                operands_guessed=st.get("operands_guessed", False))
+
+
+def rtl_translate(req):
+    from core import rtl
+    name = re.sub(r"\W", "", (req.get("name") or "").strip()) or "newinstr"
+    pattern = (req.get("pattern") or "").strip()
+    syntax = (req.get("syntax") or "").strip() or name
+    stage = (req.get("stage") or "P5").upper()
+    r = rtl.translate(req.get("rtl", ""), stage, name, syntax, pattern or "x" * 32, req.get("description", ""),
+                      req.get("answers") or {})
+    problems = []
+    tok = r"([01x]+|rs|rt|rd|base|shamt|offset16|imm16|target26)"
+    if r["ok"]:
+        if not re.fullmatch(f"{tok}( {tok})*", pattern):
+            problems.append("还没填编码（或编码里有认不出的字段）：在上面“编码”里填，或点“按 RTL 猜写法和编码”")
+        elif re.search(r"(^| )x{6}( |$)", pattern):
+            problems.append("编码里的 opcode / funct 还是 xxxxxx：题面没给的话，随便选一个不和基础指令冲突的就行（点“按 RTL 猜写法和编码”会自动选一个）")
+        else:
+            try:
+                from core import custom as custom_mod
+                custom_mod.parse_customs(r["decl"])
+            except Exception as e:
+                problems.append(f"生成的出题写法有问题：{e}")
+        r["suggest"] = rtl_suggest(name, r["decl"], req.get("rtl", ""))
+    r["problems"] = problems
+    return r
+
+
+def rtl_suggest(name, decl, text):
+    """按 RTL 用到的字段猜一个常见写法和编码（opcode / funct 选课程 MARS 和基础指令都没用的）。"""
+    from core import rtl, tagen
+    m = re.search(r"def \w+\(cpu(?:, )?([^)]*)\)", decl)
+    used = set(x.strip() for x in (m.group(1) if m else "").split(",") if x.strip())
+    branch = rtl.changes_pc(text)
+    op = next(o for o in tagen.FREE_OPS[::-1] if o not in tagen._base_codes()[0])
+    fn = next(f for f in tagen.FREE_FUNCTS[::-1] if f not in tagen._base_codes()[1])
+    if "index" in used:
+        return dict(syntax=f"{name} target", pattern=f"{op:06b} target26")
+    if "base" in used:
+        return dict(syntax=f"{name} rt, offset(base)", pattern=f"{op:06b} base rt offset16")
+    if "imm" in used and branch:
+        regs = [r for r in ("rs", "rt") if r in used]
+        return dict(syntax=f"{name} " + ", ".join(regs + ["label"]),
+                    pattern=f"{op:06b} {'rs' if 'rs' in used else '00000'} {'rt' if 'rt' in used else '00000'} offset16")
+    if "imm" in used:
+        return dict(syntax=f"{name} rt, rs, imm", pattern=f"{op:06b} rs rt imm16")
+    regs = [r for r in ("rd", "rs", "rt") if r in used]
+    fields = " ".join(r if r in used else "00000" for r in ("rs", "rt", "rd"))
+    sh = "shamt" if "shamt" in used else "00000"
+    return dict(syntax=f"{name} " + ", ".join(regs + (["shamt"] if "shamt" in used else [])),
+                pattern=f"000000 {fields} {sh} {fn:06b}")
+
+
+def ta_generate(req):
+    """助教出题：按阶段 / 类型 / 难度 / 考点生成候选题。"""
+    from core import tagen
+    stage = req.get("stage", "P5")
+    cat = manifest()
+    names = [v.get("name") for v in cat.values() if v.get("name") and v.get("stage") in ("P4", "P5", "P6", "P7")]
+    pats = [v.get("encoding_bits") for v in cat.values() if v.get("stage") == stage and v.get("encoding_bits")]
+    names += list(req.get("avoid") or [])
+    pats += list(req.get("avoid_patterns") or [])
+    probs = tagen.generate(stage, req.get("types") or [], count=max(1, min(6, int(req.get("count") or 3))),
+                           level=int(req.get("level") or 2), points=req.get("points") or (), seed=req.get("seed"),
+                           existing_names=names, existing_patterns=pats, opts=req.get("opts"))
+    # 语义和题库里已有的题一样：自动换一道（最多 3 次）；微调时（指定了旋钮）只提示不换
+    for i, p in enumerate(probs):
+        p.twins = _ta_twins(p)
+        tries = 0
+        while p.twins and not req.get("opts") and tries < 3:
+            tries += 1
+            alt = tagen.generate(stage, [p.type], count=1, level=int(req.get("level") or 2), points=req.get("points") or (),
+                                 existing_names=names + [q.name for q in probs], existing_patterns=pats)
+            if not alt:
+                break
+            alt[0].twins = _ta_twins(alt[0])
+            p = probs[i] = alt[0]
+    return dict(problems=_ta_dicts(probs))
+
+
+def _ta_existing(stage):
+    cat = manifest()
+    names = [v.get("name") for v in cat.values() if v.get("name") and v.get("stage") in ("P4", "P5", "P6", "P7")]
+    pats = [v.get("encoding_bits") for v in cat.values() if v.get("stage") == stage and v.get("encoding_bits")]
+    return names, pats
+
+
+_TA_CORPUS = {}
+
+
+def _ta_corpus(stage):
+    """同一阶段题库里所有能拿到出题写法的题：内置题（problem_pack/builtin）+ 题库包 + 我的题库。"""
+    from pathlib import Path
+    out = []
+    for f in sorted(Path(ROOT, "problem_pack", "builtin", stage).glob("*.py")):
+        name = re.search(r'@instr\("(\w+)', f.read_text(encoding="utf-8"))
+        out.append((f"{stage}-{f.stem}", name.group(1) if name else f.stem, f.read_text(encoding="utf-8")))
+    for key, spec in userprob.load_all().items():
+        if spec.get("stage") != stage or spec.get("broken"):
+            continue
+        try:
+            out.append((key, spec.get("name", key), bank._decl_only(Path(userprob.file_of(spec)).read_text(encoding="utf-8"))))
+        except Exception:
+            continue
+    return out
+
+
+def _ta_twins(p):
+    from core import tagen
+    try:
+        return tagen.semantic_twins(p, _ta_corpus(p.stage))
+    except Exception:
+        return []
+
+
+def _ta_dicts(probs):
+    from core import tagen
+    out = []
+    for p in probs:
+        if not hasattr(p, "twins"):
+            p.twins = _ta_twins(p)
+        p.examples = tagen.examples(p)
+        d = p.to_dict()
+        d["statement"] = tagen.statement_md(p)
+        out.append(d)
+    return out
+
+
+def ta_set(req):
+    """一套考题。"""
+    from core import tagen
+    stage = req.get("stage", "P5")
+    names, pats = _ta_existing(stage)
+    probs = tagen.generate_set(stage, req.get("mix", "ramp"), bool(req.get("with_mdu")), req.get("seed"), names, pats)
+    for i, p in enumerate(probs):                  # 和题库里已有的题语义相同：单独换掉这一道
+        p.twins = _ta_twins(p)
+        for _ in range(3):
+            if not p.twins:
+                break
+            others = [q for j, q in enumerate(probs) if j != i]
+            alt = tagen.generate(stage, [p.type], count=1, level=p.level, existing_names=names + [q.name for q in others],
+                                 existing_patterns=pats + [q.pattern for q in others])
+            if not alt:
+                break
+            alt[0].twins = _ta_twins(alt[0])
+            p = probs[i] = alt[0]
+    return dict(problems=_ta_dicts(probs))
+
+
+def _ta_problem(d):
+    from core import tagen
+    keep = {k: v for k, v in d.items() if k not in ("statement",)}
+    return tagen.Problem(**keep)
+
+
+def ta_export(req):
+    """整套导出：学生版 / 助教版 Word、每题 Markdown 题面、.class（或 Java 源码）、测试程序和标准输出。返回 zip 字节。"""
+    import io
+    import zipfile
+    from core import tagen, custom as custom_mod, instgen
+    from core.asm import layout
+    from core.isa_sim import Machine
+    probs = [_ta_problem(d) for d in req.get("problems") or []]
+    if not probs:
+        raise ValueError("没有题目可以导出")
+    stage = probs[0].stage
+    title = (req.get("title") or f"{stage} 上机模拟题").strip()
+    buf = io.BytesIO()
+    javac = classgen.find_javac()
+    lines = [f"{title}", "", "目录说明：",
+             "  学生版题面.docx / 助教版题面.docx  整套题面（助教版附实现要点和判题语义）",
+             "  题面/                每道题的 Markdown 题面（学生版）",
+             "  class/               课程 MARS 用的 .class：和 Mars.jar 放在同一个文件夹，Settings → Load Instruction 导入",
+             "  测试/<指令>/          CO Card 自动生成的测试程序：NN.asm 汇编、NN.hex 机器码（每行一个字）、NN.out 标准输出",
+             "  出题写法/            判题语义，可以在 CO Card 出题页打开或存进题库", ""]
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("学生版题面.docx", tagen.set_docx(probs, title, teacher=False))
+        z.writestr("助教版题面.docx", tagen.set_docx(probs, title, teacher=True))
+        for i, p in enumerate(probs, 1):
+            impl = p.impl
+            p.impl = []
+            z.writestr(f"题面/{i}_{p.name}.md", tagen.statement_md(p))
+            p.impl = impl
+            z.writestr(f"出题写法/{stage}_{p.name}.py", p.decl)
+            info = classgen.generate(p.decl, description=p.title)
+            if javac:
+                try:
+                    z.writestr(f"class/{info['name']}.class", classgen.compile_java(info["name"], info["java"], javac))
+                except Exception as e:
+                    lines.append(f"{p.name}.class 编译失败：{e}")
+                    z.writestr(f"class/{info['name']}.java", info["java"])
+            else:
+                z.writestr(f"class/{info['name']}.java", info["java"])
+            customs = custom_mod.parse_customs(p.decl)
+            programs, _ = instgen.generate(stage, customs, seed=2026)
+            for k, (t, asm_text) in enumerate(programs, 1):
+                code, _, _ = custom_mod.program_from_asm(stage, asm_text, customs)
+                hexlines, finish = layout(code)                 # 末尾补结束标记，和判题时给 CPU 的 code.txt 一样
+                m = Machine(stage, code, customs, max_steps=200000)
+                m.run(finish)
+                z.writestr(f"测试/{p.name}/{k:02d}.asm", f"# {t}\n" + asm_text)
+                z.writestr(f"测试/{p.name}/{k:02d}.hex", "\n".join(hexlines) + "\n")
+                z.writestr(f"测试/{p.name}/{k:02d}.out", "\n".join(l for _, l in m.seq) + "\n")
+        if not javac:
+            lines.append("这台电脑没有找到 JDK，class/ 里放的是 Java 源码；装好 JDK 后在 CO Card 里点“下载 .class”即可得到编译好的文件。")
+        z.writestr("说明.txt", "\n".join(lines) + "\n")
+    return buf.getvalue(), title
+
+
+def ta_save(req):
+    """把一组题存进题库（默认模拟题）。编码和已有题冲突时自动换一个空位；每题先跑质量分析，把补充测试一起存。"""
+    from core import quality
+    group = req.get("group") or "mock"
+    out = []
+    for d in req.get("problems") or []:
+        p = _ta_problem(d)
+        decl, pattern = p.decl, p.pattern
+        errors, _ = bank.check(p.stage, group, bank.next_id(p.stage, group) if group != "mine" else "", pattern)
+        moved = None
+        if any("编码" in e for e in errors):
+            v = bank.free_slot(p.stage, pattern)
+            if v is not None:
+                toks = pattern.split()
+                if toks[0] == "000000":
+                    toks[-1] = f"{v:06b}"
+                else:
+                    toks[0] = f"{v:06b}"
+                new = " ".join(toks)
+                decl = decl.replace(f'"{pattern}"', f'"{new}"')
+                moved = f"编码和题库里已有的题冲突，已换成 {new}"
+                pattern = new
+        rep = quality.analyze(p.stage, decl)
+        exs = getattr(p, "examples", None) or []
+        desc = p.description
+        note = "操作（RTL）：\n" + p.rtl + ("\n" + "\n".join(p.funcs) if p.funcs else "") + ("\n" + p.note if p.note else "")
+        if exs:
+            note += "\n\n示例：\n" + "\n".join(f"{k}. 执行前 {e['given']}；{e['asm']}（位于 {e['pc']}）→ {e['result']}" for k, e in enumerate(exs, 1))
+        if p.impl:
+            note += "\n\n助教备注（实现要点）：\n" + "\n".join(f"· {h}：{t}" for h, t in p.impl)
+        pid = bank.next_id(p.stage, group) if group != "mine" else ""
+        r = bank.save(p.stage, group, decl, title=p.title, description=desc, source="助教出题（CO Card 自动生成）",
+                      note=note, pid=pid, auto_tests=rep["added"])
+        out.append(dict(name=p.name, key=r["key"], id=pid, moved=moved))
+    return dict(saved=out)
+
+
+def ta_check(req):
+    from core import tagen
+    p = tagen.Problem(**{k: req[k] for k in ("stage", "name", "syntax", "pattern", "decl", "rtl")})
+    r = tagen.check(p, seed=int(req.get("seed") or 2026))
+    q = r.get("quality") or {}
+    return dict(ok=r["ok"], problems=r.get("problems", []), rtl=r.get("rtl"), points=r.get("points"),
+                coverage=q.get("coverage"), mutation=q.get("mutation"), added=q.get("added", []),
+                mars=q.get("mars", []), probe=q.get("probe", []))
+
+
 def manifest():
     return {**base_manifest(), **userprob.load_all()}
 
@@ -88,6 +358,12 @@ def base_manifest():
         for stage in ("P0", "P1", "P2"):
             for key, spec in MODULES[stage].manifest().items():
                 pre[f"{stage}-{key}"] = {**spec, "key": f"{stage}-{key}"}
+        for key in classgen.builtin_index():
+            if key in merged:
+                merged[key]["has_class"] = True
+        for key in ("P4-MIXED", "P4-Q11"):
+            if key in merged:
+                merged[key]["has_class"] = True
         CATALOG = {**pre, **merged}
     return CATALOG
 
@@ -433,7 +709,7 @@ def start_endless(request):
     extra = str(request.get("customs") or "").strip()
     if extra and ALLOW_SOURCE_PATH:
         custom.parse_customs(extra)           # 先检查能否解析，出错直接报给网页
-        instr.append(dict(key="GEN", title="新指令出题页的声明", customs=extra))
+        instr.append(dict(key="GEN", title="新指令页的声明", customs=extra))
     session = endless_mod.Session(sid, stage, source, mode=request.get("mode", "endurance"),
                                   target=request.get("target", 1000), minutes=request.get("minutes", 10),
                                   pools=request.get("pools") or ["random"], level=request.get("level", "normal"),
@@ -482,6 +758,51 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_builtin_class(self, key, kind):
+        """内置题：发布时已编译好的 class（problem_pack/classes/builtin）。"""
+        key = normalize(key)
+        if key == "P4-MIXED":
+            return self.send(200 if kind == "info" else 404, {"ok": False, "error": "这组是 SPE、CABC、LHBOC 三条指令的综合测试，没有单独的新指令；三个 .class 分别到 P4-SPE、P4-CABC、P4-LHBOC 题下载，一起导入 MARS 即可。"})
+        if key == "P4-Q11":
+            return self.send(200 if kind == "info" else 404, {"ok": False, "error": "MARS 本身就有 xor，编码和本题完全相同，直接写就行，不需要 .class。"})
+        entry = classgen.builtin_index().get(key)
+        if not entry:
+            return self.send(200 if kind == "info" else 404, {"ok": False, "error": "这道题没有对应的新指令 .class"})
+        folder = classgen.PRE / "builtin" / key
+        if kind == "java":
+            return self.send(200, (folder / f"{entry['name']}.java").read_bytes(), "text/x-java-source; charset=utf-8",
+                             {"Content-Disposition": f'attachment; filename="{entry["name"]}.java"'})
+        if kind == "class":
+            return self.send(200, (folder / f"{entry['name']}.class").read_bytes(), "application/java-vm",
+                             {"Content-Disposition": f'attachment; filename="{entry["name"]}.class"'})
+        return self.send(200, {"ok": True, "name": entry["name"], "template": entry["template"], "encoding": entry["encoding"],
+                               "format": entry["format"], "warn": entry.get("warn", ""), "javac": bool(classgen.find_javac()),
+                               "precompiled": True,
+                               "usage": classgen.USAGE.format(name=entry["name"], template=entry["template"])})
+
+    def send_class(self, decl, description, kind, name=None):
+        """kind：info（JSON：示例写法、编码、能否生成）/ java（源码）/ class（编译好的文件）。"""
+        try:
+            if kind == "java":
+                info = classgen.generate(decl, custom_name=name, description=description)
+                return self.send(200, info["java"].encode("utf-8"), "text/x-java-source; charset=utf-8",
+                                 {"Content-Disposition": f'attachment; filename="{info["name"]}.java"'})
+            if kind == "class":
+                info = classgen.build(decl, description=description, custom_name=name)
+                return self.send(200, info["class_bytes"], "application/java-vm",
+                                 {"Content-Disposition": f'attachment; filename="{info["name"]}.class"'})
+            info = classgen.generate(decl, custom_name=name, description=description)
+            return self.send(200, {"ok": True, "name": info["name"], "template": info["template"],
+                                   "encoding": info["encoding"], "format": info["format"],
+                                   "usage": classgen.USAGE.format(name=info["name"], template=info["template"]),
+                                   "javac": bool(classgen.find_javac()),
+                                   "precompiled": classgen.is_precompiled(info),
+                                   "warn": classgen.mars_clash(info["name"])})
+        except classgen.Untranslatable as error:
+            return self.send(200 if kind == "info" else 400, {"ok": False, "error": "这道题的语义里有翻译器还不支持的写法：" + str(error)})
+        except ValueError as error:
+            return self.send(400, {"ok": False, "error": str(error)})
+
     def do_GET(self):
         url = urlsplit(self.path)
         path = url.path
@@ -502,6 +823,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"id": bank.next_id(stage, q.get("group", ["past"])[0], userprob.file_of(spec) if spec else None)})
         if path == "/api/bank/source":
             return self.send(200, bank.source(parse_qs(url.query).get("key", [""])[0]))
+        if path == "/api/class":
+            q = parse_qs(url.query)
+            spec = userprob.load_all().get(q.get("problem", [""])[0])
+            if not spec or spec.get("kind") != "user":
+                return self.send_builtin_class(q.get("problem", [""])[0], q.get("kind", ["info"])[0])
+            text = userprob.file_of(spec).read_text(encoding="utf-8-sig", errors="replace")
+            return self.send_class(userprob._strip_meta(text), spec.get("title") or spec.get("description", ""),
+                                   q.get("kind", ["info"])[0])
+        if path == "/api/isefix/status":
+            return self.send(200, isefix.status())
         if path == "/api/status":
             return self.send(200, {**toolchain.status(), "version": VERSION, "app": APP})
         if path == "/api/custom/template":
@@ -605,6 +936,22 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             request = self.read_json()
+            if path == "/api/class":
+                return self.send_class(str(request.get("decl", "")), "", str(request.get("kind", "info")),
+                                       request.get("name") or None)
+            if path.startswith("/api/isefix/"):
+                if not ALLOW_SOURCE_PATH:
+                    raise ValueError("公网部署不能修改本机的 ISE")
+                action = path.rsplit("/", 1)[-1]
+                if action == "apply":
+                    return self.send(200, isefix.apply())
+                if action == "restore":
+                    return self.send(200, isefix.restore())
+                if action == "elevate":
+                    return self.send(200, isefix.elevate(str(request.get("script", ""))))
+                if action == "selftest":
+                    return self.send(200, isefix.selftest())
+                raise ValueError("未知操作")
             if path == "/api/config":
                 if not ALLOW_SOURCE_PATH:
                     raise ValueError("公网部署不允许修改设置")
@@ -694,6 +1041,25 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("公网部署不允许新指令声明")
                 stage = str(request.get("stage", "P6")).upper()
                 return self.send(200, quality.analyze(stage, request.get("customs", ""), int(request.get("seed") or 2026)))
+            if path == "/api/rtl/parse":
+                return self.send(200, rtl_parse(request))
+            if path == "/api/rtl/translate":
+                return self.send(200, rtl_translate(request))
+            if path == "/api/ta/generate":
+                return self.send(200, ta_generate(request))
+            if path == "/api/ta/check":
+                return self.send(200, ta_check(request))
+            if path == "/api/ta/set":
+                return self.send(200, ta_set(request))
+            if path == "/api/ta/save":
+                if not ALLOW_SOURCE_PATH:
+                    raise ValueError("公网部署不允许保存题目")
+                return self.send(200, ta_save(request))
+            if path == "/api/ta/export":
+                data, title = ta_export(request)
+                from urllib.parse import quote
+                return self.send(200, data, "application/zip",
+                                 {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(title)}.zip"})
             if path == "/api/bank/save":
                 if not ALLOW_SOURCE_PATH:
                     raise ValueError("公网部署不允许保存题目")

@@ -1,0 +1,692 @@
+{
+ "P4-CABC": {
+  "name": "cabc",
+  "template": "cabc $t1,$t2,label",
+  "encoding": "111100 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P4/CABC.py"
+ },
+ "P4-LHBOC": {
+  "name": "lhboc",
+  "template": "lhboc $t1,-100($t2)",
+  "encoding": "101101 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P4/LHBOC.py"
+ },
+ "P4-Q01": {
+  "name": "eam",
+  "template": "eam $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110000",
+  "format": "R",
+  "source": "P4/Q01.py"
+ },
+ "P4-Q02": {
+  "name": "cptl",
+  "template": "cptl $t1,$t2,label",
+  "encoding": "110000 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P4/Q02.py"
+ },
+ "P4-Q03": {
+  "name": "olw",
+  "template": "olw $t1,-100($t2)",
+  "encoding": "110001 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P4/Q03.py"
+ },
+ "P4-Q04": {
+  "name": "hmo",
+  "template": "hmo $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110001",
+  "format": "R",
+  "source": "P4/Q04.py"
+ },
+ "P4-Q05": {
+  "name": "bnoal",
+  "template": "bnoal $t1,$t2,label",
+  "encoding": "110010 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P4/Q05.py"
+ },
+ "P4-Q06": {
+  "name": "sgray",
+  "template": "sgray $t1,-100($t2)",
+  "encoding": "110011 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P4/Q06.py"
+ },
+ "P4-Q07": {
+  "name": "rlb",
+  "template": "rlb $t1,$t2,100",
+  "encoding": "110100 sssss fffff ttttt ttttt tttttt",
+  "format": "I",
+  "source": "P4/Q07.py"
+ },
+ "P4-Q08": {
+  "name": "bnezalc",
+  "template": "bnezalc $t1,label",
+  "encoding": "000001 fffff 10011 sssss sssss ssssss",
+  "format": "B",
+  "source": "P4/Q08.py"
+ },
+ "P4-Q09": {
+  "name": "lwrr",
+  "template": "lwrr $t1,-100($t2)",
+  "encoding": "110101 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P4/Q09.py"
+ },
+ "P4-Q10": {
+  "name": "bsoal",
+  "template": "bsoal $t1,label",
+  "encoding": "110110 fffff 00000 sssss sssss ssssss",
+  "format": "B",
+  "source": "P4/Q10.py"
+ },
+ "P4-Q12": {
+  "name": "swrr",
+  "template": "swrr $t1,-100($t2)",
+  "encoding": "110111 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P4/Q12.py"
+ },
+ "P4-Q13": {
+  "name": "bszeal",
+  "template": "bszeal $t1,$t2,label",
+  "encoding": "111000 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P4/Q13.py"
+ },
+ "P4-Q14": {
+  "name": "lha",
+  "template": "lha $t1,-100($t2)",
+  "encoding": "111001 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P4/Q14.py"
+ },
+ "P4-SPE": {
+  "name": "spe",
+  "template": "spe $t1,$t2,$t3",
+  "encoding": "000000 fffff sssss ttttt 00000 101001",
+  "format": "R",
+  "source": "P4/SPE.py"
+ },
+ "P5-M01": {
+  "name": "pcxor",
+  "template": "pcxor $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 111000",
+  "format": "R",
+  "source": "P5/M01.py"
+ },
+ "P5-M02": {
+  "name": "bwin",
+  "template": "bwin $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 111001",
+  "format": "R",
+  "source": "P5/M02.py"
+ },
+ "P5-M03": {
+  "name": "sathi",
+  "template": "sathi $t1,$t2,-100",
+  "encoding": "110000 sssss fffff ttttt ttttt tttttt",
+  "format": "I",
+  "source": "P5/M03.py"
+ },
+ "P5-M04": {
+  "name": "bopz",
+  "template": "bopz $t1,$t2,label",
+  "encoding": "110001 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/M04.py"
+ },
+ "P5-M05": {
+  "name": "bmeqal",
+  "template": "bmeqal $t1,$t2,label",
+  "encoding": "110010 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/M05.py"
+ },
+ "P5-M06": {
+  "name": "joddal",
+  "template": "joddal $t1,$t2,label",
+  "encoding": "110011 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/M06.py"
+ },
+ "P5-M07": {
+  "name": "lwnz",
+  "template": "lwnz $t1,-100($t2)",
+  "encoding": "110100 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/M07.py"
+ },
+ "P5-M08": {
+  "name": "lbsel",
+  "template": "lbsel $t1,-100($t2)",
+  "encoding": "110101 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/M08.py"
+ },
+ "P5-M09": {
+  "name": "lwgate",
+  "template": "lwgate $t1,-100($t2)",
+  "encoding": "110110 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/M09.py"
+ },
+ "P5-M10": {
+  "name": "lwxsel",
+  "template": "lwxsel $t1,-100($t2)",
+  "encoding": "110111 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/M10.py"
+ },
+ "P5-Q01": {
+  "name": "cco",
+  "template": "cco $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110000",
+  "format": "R",
+  "source": "P5/Q01.py"
+ },
+ "P5-Q02": {
+  "name": "bgezall",
+  "template": "bgezall $t1,label",
+  "encoding": "110000 fffff 00000 sssss sssss ssssss",
+  "format": "B",
+  "source": "P5/Q02.py"
+ },
+ "P5-Q03": {
+  "name": "lwso",
+  "template": "lwso $t1,-100($t2)",
+  "encoding": "110001 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/Q03.py",
+  "warn": "MARS 的指令模板不支持第一个操作数是立即数，所以在 MARS 里要写成 lwso $31, offset(base)，第一个寄存器必须写 $31（本题 rt 字段固定为 11111）；语义不变，仍然只读写 $31。"
+ },
+ "P5-Q04": {
+  "name": "cmco",
+  "template": "cmco $t1,$t2",
+  "encoding": "000000 sssss 00000 fffff 00000 110001",
+  "format": "R",
+  "source": "P5/Q04.py"
+ },
+ "P5-Q05": {
+  "name": "blezalc",
+  "template": "blezalc $t1,label",
+  "encoding": "110010 fffff 00000 sssss sssss ssssss",
+  "format": "B",
+  "source": "P5/Q05.py"
+ },
+ "P5-Q06": {
+  "name": "lrm",
+  "template": "lrm $t1,-100($t2)",
+  "encoding": "110011 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/Q06.py"
+ },
+ "P5-Q07": {
+  "name": "swc",
+  "template": "swc $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110010",
+  "format": "R",
+  "source": "P5/Q07.py"
+ },
+ "P5-Q08": {
+  "name": "bonall",
+  "template": "bonall $t1,$t2,label",
+  "encoding": "110100 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/Q08.py"
+ },
+ "P5-Q09": {
+  "name": "lhogez",
+  "template": "lhogez $t1,-100($t2)",
+  "encoding": "110101 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/Q09.py"
+ },
+ "P5-Q10": {
+  "name": "bltzalx",
+  "template": "bltzalx $t1,$t2,label",
+  "encoding": "110110 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/Q10.py"
+ },
+ "P5-Q11": {
+  "name": "addei",
+  "template": "addei $t1,$t2,100",
+  "encoding": "110111 sssss fffff ttttt ttttt tttttt",
+  "format": "I",
+  "source": "P5/Q11.py"
+ },
+ "P5-Q12": {
+  "name": "lbget",
+  "template": "lbget $t1,-100($t2)",
+  "encoding": "111000 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/Q12.py"
+ },
+ "P5-Q13": {
+  "name": "fz",
+  "template": "fz $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110011",
+  "format": "R",
+  "source": "P5/Q13.py"
+ },
+ "P5-Q14": {
+  "name": "bsveall",
+  "template": "bsveall $t1,$t2,label",
+  "encoding": "111001 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/Q14.py"
+ },
+ "P5-Q15": {
+  "name": "lwrev",
+  "template": "lwrev $t1,-100($t2)",
+  "encoding": "111010 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/Q15.py"
+ },
+ "P5-Q16": {
+  "name": "xe",
+  "template": "xe $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110100",
+  "format": "R",
+  "source": "P5/Q16.py"
+ },
+ "P5-Q17": {
+  "name": "jtl",
+  "template": "jtl $t1,$t2,label",
+  "encoding": "111011 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/Q17.py"
+ },
+ "P5-Q18": {
+  "name": "lwoc",
+  "template": "lwoc $t1,-100($t2)",
+  "encoding": "111100 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/Q18.py"
+ },
+ "P5-Q19": {
+  "name": "addoi",
+  "template": "addoi $t1,$t2,-100",
+  "encoding": "111101 sssss fffff ttttt ttttt tttttt",
+  "format": "I",
+  "source": "P5/Q19.py"
+ },
+ "P5-Q20": {
+  "name": "ccc",
+  "template": "ccc $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110101",
+  "format": "R",
+  "source": "P5/Q20.py"
+ },
+ "P5-Q21": {
+  "name": "cjoc",
+  "template": "cjoc $t1,$t2,label",
+  "encoding": "111110 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/Q21.py"
+ },
+ "P5-Q22": {
+  "name": "ccs",
+  "template": "ccs $t1,-100($t2)",
+  "encoding": "111111 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/Q22.py"
+ },
+ "P5-Q23": {
+  "name": "dsc",
+  "template": "dsc $t1,$t2,100",
+  "encoding": "010000 fffff sssss ttttt ttttt tttttt",
+  "format": "I",
+  "source": "P5/Q23.py"
+ },
+ "P5-Q24": {
+  "name": "bloc",
+  "template": "bloc $t1,$t2,label",
+  "encoding": "010001 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/Q24.py"
+ },
+ "P5-Q25": {
+  "name": "lhp",
+  "template": "lhp $t1,-100($t2)",
+  "encoding": "010010 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/Q25.py"
+ },
+ "P5-Q26": {
+  "name": "taddu",
+  "template": "taddu $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110110",
+  "format": "R",
+  "source": "P5/Q26.py"
+ },
+ "P5-Q27": {
+  "name": "blezals",
+  "template": "blezals $t1,label",
+  "encoding": "010011 fffff 00000 sssss sssss ssssss",
+  "format": "B",
+  "source": "P5/Q27.py"
+ },
+ "P5-Q28": {
+  "name": "bovc",
+  "template": "bovc $t1,$t2,label",
+  "encoding": "010101 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/Q28.py"
+ },
+ "P5-Q29": {
+  "name": "lweo",
+  "template": "lweo $t1,-100($t2)",
+  "encoding": "010110 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P5/Q29.py"
+ },
+ "P5-X01": {
+  "name": "blztal",
+  "template": "blztal $t1,$t2,label",
+  "encoding": "100111 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P5/X01.py"
+ },
+ "P6-M01": {
+  "name": "ctz",
+  "template": "ctz $t1,$t2",
+  "encoding": "000000 sssss 00000 fffff 00000 110000",
+  "format": "R",
+  "source": "P6/M01.py"
+ },
+ "P6-M02": {
+  "name": "bmax",
+  "template": "bmax $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110001",
+  "format": "R",
+  "source": "P6/M02.py"
+ },
+ "P6-M03": {
+  "name": "bgezalx",
+  "template": "bgezalx $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 110010",
+  "format": "R",
+  "source": "P6/M03.py"
+ },
+ "P6-M04": {
+  "name": "bparal",
+  "template": "bparal $t1,$t2,label",
+  "encoding": "110000 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P6/M04.py"
+ },
+ "P6-M05": {
+  "name": "jsp",
+  "template": "jsp target",
+  "encoding": "110001 fffff fffff fffff fffff ffffff",
+  "format": "J",
+  "source": "P6/M05.py"
+ },
+ "P6-M06": {
+  "name": "maddcu",
+  "template": "maddcu $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 110011",
+  "format": "R",
+  "source": "P6/M06.py"
+ },
+ "P6-M07": {
+  "name": "mneg",
+  "template": "mneg",
+  "encoding": "000000 00000 00000 00000 00000 110100",
+  "format": "R",
+  "source": "P6/M07.py"
+ },
+ "P6-M08": {
+  "name": "divabs",
+  "template": "divabs $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 110101",
+  "format": "R",
+  "source": "P6/M08.py"
+ },
+ "P6-M09": {
+  "name": "multfold",
+  "template": "multfold $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 110110",
+  "format": "R",
+  "source": "P6/M09.py"
+ },
+ "P6-M10": {
+  "name": "lbnez",
+  "template": "lbnez $t1,-100($t2)",
+  "encoding": "110010 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/M10.py"
+ },
+ "P6-M11": {
+  "name": "shodd",
+  "template": "shodd $t1,-100($t2)",
+  "encoding": "110011 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/M11.py"
+ },
+ "P6-M12": {
+  "name": "lhneg",
+  "template": "lhneg $t1,-100($t2)",
+  "encoding": "110100 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/M12.py"
+ },
+ "P6-M13": {
+  "name": "lwxor",
+  "template": "lwxor $t1,-100($t2)",
+  "encoding": "110101 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/M13.py"
+ },
+ "P6-M14": {
+  "name": "lwcmp",
+  "template": "lwcmp $t1,-100($t2)",
+  "encoding": "110110 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/M14.py"
+ },
+ "P6-M15": {
+  "name": "lwprime",
+  "template": "lwprime $t1,-100($t2)",
+  "encoding": "110111 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/M15.py"
+ },
+ "P6-Q01": {
+  "name": "blezalc",
+  "template": "blezalc $t1,label",
+  "encoding": "110000 fffff 00000 sssss sssss ssssss",
+  "format": "B",
+  "source": "P6/Q01.py"
+ },
+ "P6-Q02": {
+  "name": "multc",
+  "template": "multc $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 110000",
+  "format": "R",
+  "source": "P6/Q02.py"
+ },
+ "P6-Q03": {
+  "name": "lwld",
+  "template": "lwld $t1,-100($t2)",
+  "encoding": "110001 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/Q03.py"
+ },
+ "P6-Q04": {
+  "name": "bgezalr",
+  "template": "bgezalr $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110001",
+  "format": "R",
+  "source": "P6/Q04.py"
+ },
+ "P6-Q05": {
+  "name": "msub",
+  "template": "msub $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 110010",
+  "format": "R",
+  "source": "P6/Q05.py",
+  "warn": "MARS 自带一条同名的 msub（编码和本题不同）。导入的指令排在自带指令后面，汇编时 msub 仍会按 MARS 自带的编码出码；本题语义和 MARS 自带的 msub 一样，所以跑出的写寄存器轨迹可以直接用，但 MARS 导出的机器码不是本题编码，喂给 CPU 的机器码请按本题编码手写（或用 CO Card 的汇编器）。"
+ },
+ "P6-Q06": {
+  "name": "lhsb",
+  "template": "lhsb $t1,-100($t2)",
+  "encoding": "110010 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/Q06.py"
+ },
+ "P6-Q07": {
+  "name": "clz",
+  "template": "clz $t1,$t2",
+  "encoding": "000000 sssss 00000 fffff 00000 110011",
+  "format": "R",
+  "source": "P6/Q07.py",
+  "warn": "MARS 自带一条同名的 clz（编码和本题不同）。导入的指令排在自带指令后面，汇编时 clz 仍会按 MARS 自带的编码出码；本题语义和 MARS 自带的 clz 一样，所以跑出的写寄存器轨迹可以直接用，但 MARS 导出的机器码不是本题编码，喂给 CPU 的机器码请按本题编码手写（或用 CO Card 的汇编器）。"
+ },
+ "P6-Q08": {
+  "name": "lhsh",
+  "template": "lhsh $t1,-100($t2)",
+  "encoding": "110011 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/Q08.py"
+ },
+ "P6-Q09": {
+  "name": "bds",
+  "template": "bds $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 110100",
+  "format": "R",
+  "source": "P6/Q09.py"
+ },
+ "P6-Q10": {
+  "name": "lhonez",
+  "template": "lhonez $t1,-100($t2)",
+  "encoding": "110100 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/Q10.py"
+ },
+ "P6-Q11": {
+  "name": "shl",
+  "template": "shl",
+  "encoding": "000000 00000 00000 00000 00000 110101",
+  "format": "R",
+  "source": "P6/Q11.py"
+ },
+ "P6-Q12": {
+  "name": "bezal",
+  "template": "bezal $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 110110",
+  "format": "R",
+  "source": "P6/Q12.py"
+ },
+ "P6-Q13": {
+  "name": "sbc",
+  "template": "sbc $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 110111",
+  "format": "R",
+  "source": "P6/Q13.py"
+ },
+ "P6-Q14": {
+  "name": "lwm",
+  "template": "lwm $t1,-100($t2)",
+  "encoding": "110101 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/Q14.py"
+ },
+ "P6-Q15": {
+  "name": "jap",
+  "template": "jap target",
+  "encoding": "110110 fffff fffff fffff fffff ffffff",
+  "format": "J",
+  "source": "P6/Q15.py"
+ },
+ "P6-Q16": {
+  "name": "fdiv",
+  "template": "fdiv $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 111000",
+  "format": "R",
+  "source": "P6/Q16.py"
+ },
+ "P6-Q17": {
+  "name": "lwmx",
+  "template": "lwmx $t1,-100($t2)",
+  "encoding": "110111 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/Q17.py"
+ },
+ "P6-Q18": {
+  "name": "jabs",
+  "template": "jabs $t1,$t2,label",
+  "encoding": "111000 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P6/Q18.py"
+ },
+ "P6-Q19": {
+  "name": "lwer",
+  "template": "lwer $t1,-100($t2)",
+  "encoding": "111001 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/Q19.py"
+ },
+ "P6-Q20": {
+  "name": "fmultu",
+  "template": "fmultu $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 111001",
+  "format": "R",
+  "source": "P6/Q20.py"
+ },
+ "P6-Q21": {
+  "name": "jmv",
+  "template": "jmv $t1,$t2,label",
+  "encoding": "111010 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P6/Q21.py"
+ },
+ "P6-Q22": {
+  "name": "crt",
+  "template": "crt $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 111010",
+  "format": "R",
+  "source": "P6/Q22.py"
+ },
+ "P6-Q23": {
+  "name": "lpx",
+  "template": "lpx $t1,-100($t2)",
+  "encoding": "111011 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/Q23.py"
+ },
+ "P6-Q24": {
+  "name": "madd",
+  "template": "madd $t1,$t2",
+  "encoding": "000000 fffff sssss 00000 00000 111011",
+  "format": "R",
+  "source": "P6/Q24.py",
+  "warn": "MARS 自带一条同名的 madd（编码和本题不同）。导入的指令排在自带指令后面，汇编时 madd 仍会按 MARS 自带的编码出码；本题语义和 MARS 自带的 madd 一样，所以跑出的写寄存器轨迹可以直接用，但 MARS 导出的机器码不是本题编码，喂给 CPU 的机器码请按本题编码手写（或用 CO Card 的汇编器）。"
+ },
+ "P6-Q25": {
+  "name": "mrb",
+  "template": "mrb $t1,$t2,$t3",
+  "encoding": "000000 sssss ttttt fffff 00000 111010",
+  "format": "R",
+  "source": "P6/Q25.py"
+ },
+ "P6-Q26": {
+  "name": "bel",
+  "template": "bel $t1,$t2,label",
+  "encoding": "111010 fffff sssss ttttt ttttt tttttt",
+  "format": "B",
+  "source": "P6/Q26.py"
+ },
+ "P6-Q27": {
+  "name": "lnb",
+  "template": "lnb $t1,-100($t2)",
+  "encoding": "111011 ttttt fffff sssss sssss ssssss",
+  "format": "I",
+  "source": "P6/Q27.py"
+ }
+}

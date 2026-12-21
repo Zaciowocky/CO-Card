@@ -29,10 +29,407 @@ function showPage(name) {
   $$('.page').forEach(p => p.classList.toggle('on', p.id === 'page-' + name));
   if (name === 'history') loadHistory();
   if (name === 'settings') renderSettings();
+  if (name === 'isefix') renderIseFix();
+  if (name === 'ta') renderTa();
+  if (name === 'gen' && store.get('gSrcTab', 'code') === 'rtl') renderRtl();
   if (name === 'endless') endlessEnter(); else clearTimeout(E.timer);
 }
 $$('#nav button').forEach(b => b.onclick = () => { if (b.classList.contains('on')) return; uiVT(() => showPage(b.dataset.page)); history.replaceState(null, '', '#/' + b.dataset.page + (b.dataset.page === 'judge' && S.key ? '/' + S.key : '')); });
 $('#tcPill').onclick = () => { showPage('settings'); history.replaceState(null, '', '#/settings'); };
+
+
+
+/* ---------------- 题面翻译 */
+const RT = {answers: {}, parsed: null, result: null, timer: null, inited: false, stage: store.get('rtStage', 'P5')};
+const RT_SNIPPETS = [
+  ['GPR[rs]', 'GPR[rs]'], ['GPR[rt]', 'GPR[rt]'], ['memory[…]', 'memory[vAddr]'], ['取位 x_{31..0}', '_{31..0}'], ['拼接 ||', ' || '],
+  ['重复 0^{n}', '0^{2}'], ['sign_extend()', 'sign_extend(offset)'], ['zero_extend()', 'zero_extend(immediate)'],
+  ['if … endif', 'if  then\n    \nendif'], ['for … endfor', 'for i in 0 .. 31\n    \nendfor'],
+  ['分支目标', 'PC ← PC + 4 + sign_extend(offset || 0^{2})'], ['链接 $31', 'GPR[31] ← PC + 8'], ['清空延迟槽', 'NullifyCurrentInstruction()'],
+  ['33 位相加判溢出', 'temp ← (GPR[rs]_{31} || GPR[rs]) + (GPR[rt]_{31} || GPR[rt])\nif temp_{32} ≠ temp_{31} then\n    \nendif'],
+];
+const RT_EXAMPLE = `# 题目：bovall
+## 格式
+bovall rs, rt, offset
+## 编码
+| 31..26 | 25..21 | 20..16 | 15..0 |
+| --- | --- | --- | --- |
+| 011001 | rs | rt | offset |
+## 描述
+若 rs 与 rt 按有符号数相加溢出，则跳转并把 PC + 8 写入 $31；否则不跳转并清空延迟槽。
+## 操作
+temp ← (GPR[rs]_{31} || GPR[rs]) + (GPR[rt]_{31} || GPR[rt])
+GPR[31] ← PC + 8
+if temp_{32} ≠ temp_{31} then
+    PC ← PC + 4 + sign_extend(offset || 0^{2})
+else
+    NullifyCurrentInstruction()
+endif`;
+
+function renderRtl() {
+  if (RT.inited) return;
+  RT.inited = true;
+  $('#rtPalette').innerHTML = RT_SNIPPETS.map(([l, t], i) => `<button data-i="${i}">${esc(l)}</button>`).join('');
+  $$('#rtPalette button').forEach(b => b.onclick = () => rtInsert(RT_SNIPPETS[+b.dataset.i][1]));
+  $('#rtText').value = store.get('rtText', '');
+  $('#rtText').oninput = () => { store.set('rtText', $('#rtText').value); if (RT.parsed) rtSchedule(); };
+  $('#rtParse').onclick = () => rtParse();
+  $('#rtExample').onclick = () => { $('#rtText').value = RT_EXAMPLE; store.set('rtText', RT_EXAMPLE); rtParse(); };
+  ['#rtSyntax', '#rtPattern'].forEach(id => $(id).oninput = () => rtSchedule());
+  // 改指令名时写法里的名字跟着改
+  $('#rtName').onfocus = () => { RT.lastName = $('#rtName').value.trim(); };
+  $('#rtName').oninput = () => {
+    const nm = $('#rtName').value.trim(), sy = $('#rtSyntax').value;
+    if (nm && /^\w+$/.test(nm) && RT.lastName && sy.split(/\s/)[0] === RT.lastName) {
+      $('#rtSyntax').value = nm + sy.slice(RT.lastName.length);
+      if (RT.guessed && RT.guessed.syntax === sy) RT.guessed.syntax = $('#rtSyntax').value;
+    }
+    if (nm) RT.lastName = nm;
+    rtSchedule();
+  };
+  $('#rtSuggest').onclick = () => {
+    const s = RT.result && RT.result.suggest;
+    if (!s) return toast('先让 RTL 翻译成功，才能按用到的字段猜写法');
+    const nm = ($('#rtName').value.trim() || 'newinstr');
+    $('#rtSyntax').value = s.syntax.replace(/^\S+/, nm); $('#rtPattern').value = s.pattern;
+    rtTranslate();
+  };
+  if ($('#rtText').value.trim()) rtParse();
+}
+function rtInsert(t) {
+  const el = $('#rtText'); const a = el.selectionStart, b = el.selectionEnd;
+  el.value = el.value.slice(0, a) + t + el.value.slice(b);
+  el.selectionStart = el.selectionEnd = a + t.length; el.focus();
+  el.dispatchEvent(new Event('input'));
+}
+function rtSchedule() { clearTimeout(RT.timer); RT.timer = setTimeout(() => rtTranslate(), 500); }
+async function rtParse() {
+  const text = $('#rtText').value;
+  if (!text.trim()) return toast('先贴题面或写几行 RTL');
+  try {
+    const p = await api('/api/rtl/parse', {text});
+    RT.parsed = p; RT.answers = {}; RT.guessed = null;
+    if (p.stage && p.stage !== G.stage) { G.stage = p.stage; store.set('gStage', p.stage); renderStageSeg($('#gStage'), G.stage, G.setStage, ['P4', 'P5', 'P6', 'P7']); genPicker.refresh(); customPicker && customPicker.refresh(); }
+    $('#rtName').value = p.name || ''; $('#rtSyntax').value = p.syntax || ''; $('#rtPattern').value = p.pattern || '';
+    $('#rtFieldsCard').hidden = false;
+    await rtTranslate(true);
+  } catch (e) { toast(e.message, 6000); }
+}
+async function rtTranslate(first) {
+  if (!RT.parsed) return;
+  if (!first) {
+    try { const p = await api('/api/rtl/parse', {text: $('#rtText').value}); RT.parsed.rtl = p.rtl; RT.parsed.description = p.description; } catch (e) {}
+  }
+  try {
+    const r = await api('/api/rtl/translate', {rtl: RT.parsed.rtl, stage: G.stage, name: $('#rtName').value, syntax: $('#rtSyntax').value,
+      pattern: $('#rtPattern').value, description: RT.parsed.description || '', answers: RT.answers});
+    RT.result = r;
+    // 只有 RTL、没给编码：直接套上按字段猜的写法和编码，马上就能往下走；卡片上提示“是猜的”
+    if (r.ok && r.suggest && !$('#rtPattern').value.trim()) {
+      const nm = $('#rtName').value.trim() || 'newinstr';
+      $('#rtName').value = nm;
+      $('#rtSyntax').value = r.suggest.syntax.replace(/^\S+/, nm); $('#rtPattern').value = r.suggest.pattern;
+      RT.guessed = {syntax: $('#rtSyntax').value, pattern: r.suggest.pattern, name: nm};
+      return rtTranslate();
+    }
+    rtRender();
+  } catch (e) { toast(e.message, 6000); }
+}
+function rtRender() {
+  const r = RT.result, p = RT.parsed;
+  const todo = [];
+  if (p.operands_guessed) todo.push('题面没写指令格式，写法是按编码里的字段猜的，请核对操作数顺序');
+  if ((p.todo || []).includes('opcode') || (p.todo || []).includes('funct')) todo.push('题面没给 opcode / funct（xxxxxx），点“按 RTL 猜写法和编码”会自动选一个不冲突的，也可以自己填');
+  const g = RT.guessed;
+  if (g) {
+    const left = [];
+    if ($('#rtName').value.trim() === 'newinstr') left.push('指令名先叫 newinstr，改成题目里的名字');
+    if ($('#rtSyntax').value.trim() === g.syntax) left.push(`写法是按 RTL 用到的字段猜的（${g.syntax}），核对操作数顺序`);
+    if ($('#rtPattern').value.trim() === g.pattern) left.push(`编码是猜的（${g.pattern}，opcode/funct 选了基础指令和课程 MARS 都没用的），题目给了编码就照题目改`);
+    if (left.length) todo.unshift('RTL 里没有指令格式和编码，已经先自动补上，可以直接往下走：' + left.join('；'));
+    else RT.guessed = null;
+  }
+  $('#rtTodo').innerHTML = todo.length ? `<ul class="mars-warn">${todo.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+  const qs = {};
+  r.questions.forEach(q => (qs[q.line] = qs[q.line] || []).push(q));
+  const counts = {ok: 0, ask: 0, error: 0};
+  r.lines.forEach(l => { if (counts[l.status] !== undefined) counts[l.status]++; });
+  $('#rtStat').textContent = `${counts.ok + counts.ask} 行已翻译` + (counts.ask ? `，${r.questions.length} 处要你确认` : '') + (counts.error ? `，${counts.error} 行翻译不了` : '');
+  $('#rtLines').innerHTML = `<table class="table rt-table"><tbody>${r.lines.map(l => '<tr class="rt-' + l.status + '">'
+    + `<td class="rt-no">${l.no}</td><td class="mono rt-src"><div class="rt-pre">${esc(l.rtl)}</div></td><td class="rt-py">`
+    + (l.status === 'skip' ? `<span class="faint">${esc(l.msg || '跳过')}</span>` : `<div class="mono rt-pre">${esc((l.code || []).join('\n'))}</div>`)
+    + (l.status === 'error' ? `<div class="rt-err">${esc(l.msg)}</div>` : (l.msg && l.status !== 'skip' ? `<div class="faint" style="font-size:12px">${esc(l.msg)}</div>` : ''))
+    + (qs[l.no] || []).map(q => `<div class="rt-q"><span>${esc(q.text)}</span>` + q.options.map(o =>
+        `<label><input type="radio" name="${esc(q.id)}" value="${esc(o.value)}" ${o.value === q.value ? 'checked' : ''}> ${esc(o.label)}</label>`).join('') + '</div>').join('')
+    + '</td></tr>').join('')}</tbody></table>`;
+  $$('#rtLines input[type=radio]').forEach(inp => inp.onchange = () => { RT.answers[inp.name] = inp.value; rtTranslate(); });
+  $('#rtLinesCard').hidden = false;
+  // 翻译成功、编码也齐了：同步到“出题写法”，第 2、3 步直接用
+  let note = '';
+  if (r.ok && !r.problems.length) {
+    if ($('#gText').value !== r.decl) { $('#gText').value = r.decl; store.set('gText', r.decl); }
+    note = '<div class="rt-sync">✓ 已同步到“出题写法”，可以去第 2 步生成测试点、评测，或在第 3 步检查质量、下载 .class。</div>';
+  } else if (r.ok) {
+    note = `<ul class="mars-warn">${r.problems.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  }
+  $('#rtLines').insertAdjacentHTML('beforeend', note);
+}
+
+/* ---------------- 助教出题 */
+const TA = {stage: store.get('taStage', 'P5'), types: store.get('taTypes', ['branch', 'alu', 'load']), level: store.get('taLevel', 2),
+            count: store.get('taCount', 3), points: [], list: [], inited: false};
+const TA_TYPES = {branch: '条件跳转', jump: '无条件跳转', alu: '运算', load: '读内存', store: '写内存', mdu: '乘除（P6）'};
+const TA_POINTS = {
+  branch: ['符号判断', '1 的个数', '溢出判断', '有符号比较', '无符号比较', '按位判断', '链接', '清空延迟槽', '前导/后导零'],
+  jump: ['压栈', '跳到寄存器', '链接', '相对跳转修正', 'J 型跳转'],
+  alu: ['1 的个数', '溢出判断', '有符号比较', '循环移位', '条件选择', '条件写回', '字节操作', '按位运算', '前导/后导零'],
+  load: ['条件写回', '动态目的寄存器', '符号判断', '1 的个数', '按位判断'],
+  store: ['条件写内存', '写内存变换', '符号判断', '按位判断'],
+  mdu: ['条件乘法', '乘累加', '无符号乘法', '除法', 'HI/LO 同时写'],
+};
+const TA_GUIDE = `<p>课程的新指令名大多是几个缩写拼起来的，看名字就能猜出功能。助教出题按同样的规律起名：</p>
+<table class="table"><tbody>
+<tr><td class="mono">b / j</td><td>条件跳转 / 无条件跳转（beq、jal 的延续）；j 开头的常见花样：压栈（jap / jsp 的 p）、跳寄存器、目标再修正</td></tr>
+<tr><td class="mono">l / s + w h b</td><td>读 / 写内存，后面跟宽度：字、半字、字节；末尾 u 表示零扩展</td></tr>
+<tr><td class="mono">gez gtz lez ltz ez nz</td><td>和 0 比较：≥0、&gt;0、≤0、&lt;0、=0、≠0（有符号）</td></tr>
+<tr><td class="mono">eq ne lt ge ltu geu</td><td>两个寄存器比较；带 u 的按无符号</td></tr>
+<tr><td class="mono">ov / no</td><td>相加溢出 / 不溢出</td></tr>
+<tr><td class="mono">odd ev po pe mo</td><td>奇数、偶数、1 的个数为奇 / 偶、1 比 0 多</td></tr>
+<tr><td class="mono">al</td><td>And Link：把返回地址写进 $31（或 rd）</td></tr>
+<tr><td class="mono">alc</td><td>只有跳转成立时才链接（不跳不写）</td></tr>
+<tr><td class="mono">末尾 l</td><td>Likely：不跳转时清空延迟槽（bgezall = b + gez + al + l）</td></tr>
+<tr><td class="mono">末尾 r</td><td>跳到寄存器里的地址（R 型）；读内存时表示“否则写 $31”</td></tr>
+<tr><td class="mono">c… / mov… / sel…</td><td>计数（count）/ 条件传送 / 二选一</td></tr>
+</tbody></table>
+<p class="faint">生成的编码会避开基础指令、课程 MARS 自带指令和题库里已有的编码，名字也不会和它们重名，导入 MARS 时不会撞车。</p>`;
+
+function taSeg(el, items, value, onPick) {
+  el.innerHTML = items.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(value) ? 'on' : ''}">${l}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); onPick(b.dataset.v); });
+}
+function taChips(el, items, chosen, onChange) {
+  el.innerHTML = items.map(([v, l]) => `<button data-v="${esc(v)}" class="${chosen.includes(v) ? 'on' : ''}">${esc(l)}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { b.classList.toggle('on'); onChange([...el.querySelectorAll('button.on')].map(x => x.dataset.v)); });
+}
+function taRenderPoints() {
+  const pts = [...new Set(TA.types.flatMap(t => TA_POINTS[t] || []))];
+  TA.points = TA.points.filter(p => pts.includes(p));
+  taChips($('#taPoints'), pts.map(p => [p, p]), TA.points, v => { TA.points = v; });
+}
+function renderTa() {
+  if (TA.inited) return;
+  TA.inited = true;
+  taSeg($('#taStage'), ['P4', 'P5', 'P6'].map(s => [s, s]), TA.stage, v => { TA.stage = v; store.set('taStage', v); taTypesUi(); });
+  taSeg($('#taLevel'), [[1, '简单'], [2, '中等'], [3, '难']], TA.level, v => { TA.level = +v; store.set('taLevel', +v); });
+  taSeg($('#taCount'), [1, 2, 3, 4, 6].map(n => [n, n + ' 道']), TA.count, v => { TA.count = +v; store.set('taCount', +v); });
+  taTypesUi();
+  $('#taGuide').innerHTML = TA_GUIDE;
+  $('#taGo').onclick = () => taGenerate();
+  TA.mix = store.get('taMix', 'ramp');
+  taSeg($('#taMix'), [['ramp', '由易到难'], ['mid', '都中等'], ['hard', '都难']], TA.mix, v => { TA.mix = v; store.set('taMix', v); });
+  $('#taSetGo').onclick = () => taGenerateSet();
+  if (!TA.list.length) $('#taList').innerHTML = '<div class="card"><div class="bd faint">选好条件后点“生成题目”。每次生成都不一样，不满意就再点一次，或者在单道题上点“换一道”。</div></div>';
+}
+async function taGenerateSet() {
+  const btn = $('#taSetGo');
+  btn.disabled = true;
+  $('#taList').innerHTML = '<div class="card"><div class="bd row"><span class="spin"></span> 正在组一套考题…</div></div>';
+  try {
+    const r = await api('/api/ta/set', {stage: TA.stage, mix: TA.mix, with_mdu: TA.stage === 'P6' && $('#taMdu').checked});
+    TA.list = r.problems;
+    TA.isSet = true;
+    TA.setTitle = `${TA.stage} 上机模拟题`;
+    taRenderList();
+  } catch (e) { toast(e.message, 6000); }
+  finally { btn.disabled = false; }
+}
+function taTypesUi() {
+  $('#taMduWrap').style.display = TA.stage === 'P6' ? '' : 'none';
+  const avail = Object.keys(TA_TYPES).filter(t => t !== 'mdu' || TA.stage === 'P6');
+  TA.types = TA.types.filter(t => avail.includes(t));
+  if (!TA.types.length) TA.types = ['branch'];
+  taChips($('#taTypes'), avail.map(t => [t, TA_TYPES[t]]), TA.types, v => { TA.types = v.length ? v : ['branch']; store.set('taTypes', TA.types); taRenderPoints(); });
+  taRenderPoints();
+}
+async function taGenerate(replaceIndex) {
+  const btn = $('#taGo');
+  btn.disabled = true;
+  if (replaceIndex === undefined) $('#taList').innerHTML = '<div class="card"><div class="bd row"><span class="spin"></span> 正在组合指令…</div></div>';
+  try {
+    const avoid = TA.list.map(p => p.name), avoid_patterns = TA.list.map(p => p.pattern);
+    const req = {stage: TA.stage, types: replaceIndex === undefined ? TA.types : [TA.list[replaceIndex].type], level: TA.level,
+                 count: replaceIndex === undefined ? TA.count : 1, points: TA.points,
+                 avoid: replaceIndex === undefined ? [] : avoid, avoid_patterns: replaceIndex === undefined ? [] : avoid_patterns};
+    const r = await api('/api/ta/generate', req);
+    if (replaceIndex === undefined) { TA.list = r.problems; TA.isSet = false; }
+    else if (r.problems.length) TA.list[replaceIndex] = r.problems[0];
+    taRenderList();
+  } catch (e) { toast(e.message, 6000); }
+  finally { btn.disabled = false; }
+}
+function taEncTable(p) {
+  const W = {rs: 5, rt: 5, rd: 5, base: 5, shamt: 5, imm16: 16, offset16: 16, target26: 26};
+  let hi = 31, head = '', body = '';
+  for (const tok of p.pattern.split(' ')) {
+    const w = /^[01x]+$/.test(tok) ? tok.length : W[tok];
+    head += `<th>${w > 1 ? `${hi}..${hi - w + 1}` : hi}</th>`;
+    body += `<td class="mono">${esc({imm16: 'imm', offset16: 'offset', target26: 'instr_index'}[tok] || tok)}</td>`;
+    hi -= w;
+  }
+  return `<table class="table ta-enc"><thead><tr>${head}</tr></thead><tbody><tr>${body}</tr></tbody></table>`;
+}
+function taRenderList() {
+  const bar = TA.isSet ? `<div class="card ta-setbar"><div class="bd">
+      <div class="row" style="gap:10px;flex-wrap:wrap"><b>整套考题</b>
+        <input id="taSetTitle" class="ta-title" value="${esc(TA.setTitle || '')}" placeholder="试卷标题">
+        <button class="btn" id="taCheckAll">全部检查质量</button>
+        <button class="btn" id="taExport">整套导出</button>
+        <button class="btn primary" id="taSaveAll">整套存进模拟题</button></div>
+      <div class="faint" style="font-size:12.5px;margin-top:8px">导出得到一个压缩包：学生版 / 助教版 Word 题面、每题的 .class、测试程序（汇编、机器码、标准输出）和出题写法。
+        每道题都还能单独微调或“换一道”，换出来的题会避开这套里其他题的名字和编码。</div></div></div>`
+    : TA.list.length > 1 ? `<div class="row ta-bar"><span class="faint">共 ${TA.list.length} 道。逐道看题面，满意的送去新指令页存进题库；不满意的点“换一道”。</span>
+      <button class="btn" id="taCheckAll" style="margin-left:auto">全部检查质量</button></div>` : '';
+  $('#taList').innerHTML = bar + TA.list.map((p, i) => `
+    <div class="card ta-card" data-i="${i}">
+      <div class="hd"><h3><span class="mono">${esc(p.name)}</span> <span class="faint" style="font-weight:500">${esc(p.title.split('：').slice(1).join('：'))}</span></h3>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <span class="tag">${esc(p.stage)} · ${esc(p.type_name)}</span>
+          <span class="tag">${['', '简单', '中等', '难'][p.level] || ''}</span>
+          ${p.points.map(x => `<span class="tag ta-pt">${esc(x)}</span>`).join('')}
+          ${p.twins && p.twins.length ? `<span class="tag" style="color:var(--tle);background:var(--tle-bg)" title="随机输入下和这些题的写入、跳转完全一致">语义和 ${p.twins.map(t => esc(t.key + ' ' + t.name)).join('、')} 相同</span>` : ''}
+        </div></div>
+      <div class="bd">
+        <div class="ta-sec"><b>编码</b>${taEncTable(p)}</div>
+        <div class="ta-sec"><b>格式</b><div class="mono ta-fmt">${esc(p.syntax.replace('label', 'offset').replace(/\bimm\b/, 'immediate'))}</div></div>
+        <div class="ta-sec"><b>描述</b><div>${esc(p.description)}</div></div>
+        <div class="ta-sec"><b>操作（RTL）</b><pre class="ta-rtl">${esc(p.rtl)}</pre>
+          ${p.funcs.length ? `<div class="faint" style="font-size:12.5px">${p.funcs.map(esc).join('<br>')}</div>` : ''}
+          ${p.note ? `<div class="faint" style="font-size:12.5px;margin-top:4px">${esc(p.note)}</div>` : ''}</div>
+        ${p.examples && p.examples.length ? `<div class="ta-sec"><b>示例</b><ol class="ta-ex">${p.examples.map(e =>
+          `<li>执行前 ${esc(e.given)}；指令 <span class="mono">${esc(e.asm)}</span> 位于 <span class="mono">${esc(e.pc)}</span>。<br>执行后：${esc(e.result)}。</li>`).join('')}</ol></div>` : ''}
+        ${p.impl && p.impl.length ? `<div class="ta-sec ta-impl"><b>助教备注：实现要点（${p.stage === 'P4' ? '单周期' : '流水线'}，不发给学生）</b>
+          <ul>${p.impl.map(([h, t]) => `<li><span class="ta-impl-h">${esc(h)}</span>${esc(t)}</li>`).join('')}</ul></div>` : ''}
+        <details class="ta-sec"><summary>判题语义（出题写法）</summary><pre class="ta-rtl">${esc(p.decl)}</pre></details>
+        ${p.knobs && p.knobs.length ? `<div class="ta-knobs"><span class="ta-lab">微调</span>${p.knobs.map(k => `
+          <label class="ta-knob">${esc(k.label)}<select data-key="${esc(k.key)}">${k.options.map(o =>
+            `<option value='${esc(JSON.stringify(o.value))}' ${JSON.stringify(o.value) === JSON.stringify(k.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>`).join('')}
+          <span class="faint" style="font-size:12px">改了马上重新拼这道题，编码尽量不变</span></div>` : ''}
+        <div class="ta-check" id="taCheck${i}"></div>
+        <div class="row ta-actions">
+          <button class="btn" data-act="check">检查质量</button>
+          <button class="btn primary" data-act="open">送去新指令页加入题库</button>
+          <button class="btn" data-act="md">下载题面</button>
+          <button class="btn" data-act="class">下载 .class</button>
+          <button class="btn ghost" data-act="again">换一道</button>
+        </div>
+      </div>
+    </div>`).join('');
+  $$('#taList .ta-card').forEach(card => {
+    const i = +card.dataset.i;
+    card.querySelectorAll('[data-act]').forEach(b => b.onclick = () => taAction(i, b.dataset.act, b));
+    card.querySelectorAll('.ta-knobs select').forEach(sel => sel.onchange = () => taTweak(i, sel.dataset.key, JSON.parse(sel.value)));
+  });
+  if ($('#taSetTitle')) $('#taSetTitle').oninput = e => { TA.setTitle = e.target.value; };
+  if ($('#taExport')) $('#taExport').onclick = async () => {
+    const btn = $('#taExport');
+    btn.disabled = true; const old = btn.textContent; btn.textContent = '正在打包（编译 class、生成测试）…';
+    try { await downloadFile('/api/ta/export', {problems: TA.list, title: TA.setTitle}, `${TA.setTitle || '模拟题'}.zip`); }
+    catch (e) { toast(e.message, 6000); }
+    finally { btn.disabled = false; btn.textContent = old; }
+  };
+  if ($('#taSaveAll')) $('#taSaveAll').onclick = async () => {
+    const btn = $('#taSaveAll');
+    btn.disabled = true; const old = btn.textContent; btn.textContent = '正在检查质量并保存…';
+    try {
+      const r = await api('/api/ta/save', {problems: TA.list, group: 'mock'});
+      S.problems = await api('/api/problems');
+      toast('已存进模拟题：' + r.saved.map(x => `${x.id} ${x.name}`).join('、') + (r.saved.some(x => x.moved) ? '（有编码冲突的已自动换位）' : ''), 7000);
+    } catch (e) { toast(e.message, 7000); }
+    finally { btn.disabled = false; btn.textContent = old; }
+  };
+  if ($('#taCheckAll')) $('#taCheckAll').onclick = async () => {
+    const btn = $('#taCheckAll');
+    btn.disabled = true;
+    for (let i = 0; i < TA.list.length; i++) {
+      const b = $(`#taList .ta-card[data-i="${i}"] [data-act=check]`);
+      if (b) await taAction(i, 'check', b);
+    }
+    btn.disabled = false;
+  };
+}
+async function taTweak(i, key, value) {
+  const p = TA.list[i];
+  const card = $(`#taList .ta-card[data-i="${i}"]`);
+  if (card) card.classList.add('ta-busy');
+  try {
+    const others = TA.list.filter((_, j) => j !== i);
+    const r = await api('/api/ta/generate', {stage: p.stage, types: [p.type], level: TA.level, count: 1, points: [],
+      seed: p.seed, opts: {...p.opts, [key]: value}, avoid: others.map(x => x.name), avoid_patterns: others.map(x => x.pattern)});
+    if (r.problems.length) TA.list[i] = r.problems[0];
+    taRenderList();
+    const c2 = $(`#taList .ta-card[data-i="${i}"]`);
+    if (c2) { c2.classList.add('ta-flash'); setTimeout(() => c2.classList.remove('ta-flash'), 900); }
+  } catch (e) { toast(e.message, 6000); if (card) card.classList.remove('ta-busy'); }
+}
+async function taAction(i, act, btn) {
+  const p = TA.list[i];
+  if (act === 'again') return taGenerate(i);
+  if (act === 'md') {
+    const blob = new Blob([p.statement], {type: 'text/markdown;charset=utf-8'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${p.stage}_${p.name}.md`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    return;
+  }
+  if (act === 'class') {
+    try { await downloadFile('/api/class', {decl: p.decl, name: p.name, kind: 'class'}, `${p.name}.class`); }
+    catch (e) { toast(e.message, 6000); }
+    return;
+  }
+  if (act === 'open') {
+    G.stage = p.stage; store.set('gStage', p.stage);
+    $('#gText').value = p.decl; store.set('gText', p.decl);
+    renderStageSeg($('#gStage'), G.stage, s => { G.stage = s; store.set('gStage', s); genPicker.refresh(); }, ['P4', 'P5', 'P6', 'P7']);
+    G.editing = null; G.quality = null;
+    uiVT(() => { showPage('gen'); genTab('src', 'code'); });
+    history.replaceState(null, '', '#/gen');
+    $('#gQualityCard').hidden = true;
+    bankOpenForm({group: 'mock', id: '', title: p.title, source: '助教出题（CO Card 自动生成）', description: p.description,
+                  note: '操作（RTL）：\n' + p.rtl + (p.funcs.length ? '\n' + p.funcs.join('\n') : '') + (p.note ? '\n' + p.note : '')
+                    + (p.impl && p.impl.length ? '\n\n助教备注（实现要点）：\n' + p.impl.map(([h, t]) => `· ${h}：${t}`).join('\n') : '')});
+    bankGroupChanged();
+    toast('已填好新指令页：确认题号后点“保存到题库”，会先自动检查质量。', 5000);
+    return;
+  }
+  if (act === 'check') {
+    const el = $('#taCheck' + i);
+    btn.disabled = true;
+    el.innerHTML = '<div class="row"><span class="spin"></span> 正在检查：生成测试点、跑分支覆盖和变异测试、核对题面 RTL（一般 5–20 秒）…</div>';
+    try {
+      const r = await api('/api/ta/check', {stage: p.stage, name: p.name, syntax: p.syntax, pattern: p.pattern, decl: p.decl, rtl: p.rtl});
+      el.innerHTML = taCheckHtml(r);
+    } catch (e) { el.innerHTML = `<div class="err-box">${esc(e.message)}</div>`; }
+    finally { btn.disabled = false; }
+  }
+}
+function taCheckHtml(r) {
+  const good = 'color:var(--ac);background:var(--ac-bg)', warn = 'color:var(--tle);background:var(--tle-bg)';
+  const c = r.coverage || {covered: 0, total: 0}, m = r.mutation || {killed: 0, total: 0};
+  const rtl = r.rtl || {};
+  let h = `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <span class="tag" style="${r.ok ? good : warn}">${r.ok ? '可以直接用' : '有问题，看下面'}</span>
+    <span class="tag">${r.points} 个测试点</span>
+    <span class="tag" style="${c.covered === c.total ? good : warn}">${c.total ? `分支覆盖 ${c.covered} / ${c.total}` : '没有分支'}</span>
+    <span class="tag" style="${m.killed === m.total ? good : warn}">能抓住 ${m.killed} / ${m.total} 种常见写错</span>
+    <span class="tag" style="${rtl.ok ? good : warn}">${rtl.ok ? '题面 RTL 与判题一致' : rtl.ok === false ? '题面 RTL 与判题不一致' : 'RTL 未能核对'}</span>
+    <span class="tag" style="${(r.mars || []).length ? warn : good}">${(r.mars || []).length ? 'MARS 有提醒' : 'MARS 兼容'}</span></div>`;
+  if ((r.problems || []).length) h += `<ul class="mars-warn">${r.problems.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  if (m.survivors && m.survivors.length) h += `<div class="faint" style="font-size:12.5px">还测不出来的写错：${m.survivors.map(esc).join('；')}（多半和原语义等价）</div>`;
+  if (r.probe && r.probe.length) h += `<details style="margin-top:8px"><summary>边界探测（${r.probe.length} 组典型输入）</summary>
+    <table class="table probe"><thead><tr><th>情况</th><th>指令</th><th>结果</th></tr></thead><tbody>`
+    + r.probe.map(p => `<tr><td>${esc(p.case)}</td><td class="mono">${esc(p.asm_line.replace(/PROBE_T/g, 'label'))}</td><td class="mono">${esc(p.result)}</td></tr>`).join('')
+    + '</tbody></table></details>';
+  return h;
+}
 
 /* ---------------- 工具链 */
 async function loadStatus() {
@@ -212,6 +609,10 @@ function selectProblem(key) {
     ${p.original ? `<div><label class="lb">编码</label><select class="input" id="jEnc" style="width:100%"><option value="practice">练习编码</option><option value="original">原平台存档编码</option></select></div>` : ''}
     ${(p.kind === 'hazard' || p.kind === 'user') ? `<div><label class="lb">随机种子（换一个数字就是一套新测试）</label><input class="input" id="jSeed" type="number" value="${store.get('seed', 2026)}" style="width:100%"></div>` : ''}
     <button class="btn primary" id="jSubmit">提交评测 <span class="kbd">Ctrl+Enter</span></button>`;
+  if ((p.kind === 'user' && !p.broken) || p.has_class) {
+    $('#submitBox').insertAdjacentHTML('beforeend', '<div class="class-box" id="classBox"></div>');
+    classCard($('#classBox'), {problem: key});
+  }
   judgePicker = sourcePicker($('#jSource'), () => S.problems[S.key].stage);
   judgePicker.refresh();
   fillBackendSelect($('#jBackend'));
@@ -387,7 +788,7 @@ function generatedHtml(rep, full) {
 /* ---------------- 自定义测试 */
 const C = {stage: store.get('cStage', 'P6'), progs: store.get('cProgs', null), cur: 0, tpl: null};
 let customPicker;
-function saveProgs() { store.set('cProgs', C.progs); store.set('cCustoms', $('#customText').value); }
+function saveProgs() { store.set('cProgs', C.progs); }
 function renderProgTabs() {
   $('#progTabs').innerHTML = C.progs.map((p, i) => `<button class="${i === C.cur ? 'on' : ''}" data-i="${i}">${esc(p.name || '程序' + (i + 1))}</button>`).join('');
   $$('#progTabs button').forEach(b => b.onclick = () => { syncProg(); C.cur = +b.dataset.i; loadProg(); });
@@ -403,14 +804,11 @@ function loadProg() {
 async function initCustom() {
   C.tpl = await api('/api/custom/template');
   if (!C.progs || !C.progs.length) C.progs = [{name: '样例', kind: 'asm', text: C.tpl.asm}];
-  $('#customText').value = store.get('cCustoms', '');
-  C.setStage = st => { C.stage = st; store.set('cStage', st); renderStageSeg($('#cStage'), C.stage, C.setStage, ['P4', 'P5', 'P6', 'P7']); customPicker && customPicker.refresh(); };
-  renderStageSeg($('#cStage'), C.stage, C.setStage, ['P4', 'P5', 'P6', 'P7']);
-  customPicker = sourcePicker($('#cSource'), () => C.stage); customPicker.refresh();
+  customPicker = sourcePicker($('#cSource'), () => G.stage); customPicker.refresh();
   $('#progName').oninput = () => { syncProg(); renderProgTabs(); };
-  $('#progText').oninput = syncProg; $('#customText').oninput = saveProgs;
+  $('#progText').oninput = syncProg;
   const tab = e => { if (e.key === 'Tab') { e.preventDefault(); const t = e.target, s = t.selectionStart; t.setRangeText('    ', s, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input')); } };
-  $('#progText').onkeydown = tab; $('#customText').onkeydown = tab;
+  $('#progText').onkeydown = tab;
   $$('#progKind button').forEach(b => b.onclick = () => { C.progs[C.cur].kind = b.dataset.k; saveProgs(); loadProg(); });
   $('#progAdd').onclick = () => { syncProg(); C.progs.push({name: '程序' + (C.progs.length + 1), kind: 'asm', text: '.text\n    \n'}); C.cur = C.progs.length - 1; loadProg(); saveProgs(); };
   $('#progDel').onclick = () => { if (C.progs.length <= 1) return toast('至少保留一个程序'); C.progs.splice(C.cur, 1); C.cur = Math.max(0, C.cur - 1); loadProg(); saveProgs(); };
@@ -424,12 +822,15 @@ async function initCustom() {
     }
     C.cur = C.progs.length - 1; loadProg(); saveProgs(); e.target.value = '';
   };
-  $('#tplBtn').onclick = () => { if (!$('#customText').value.trim() || confirm('用示例覆盖当前内容？')) { $('#customText').value = C.tpl.customs; saveProgs(); } };
   $('#previewBtn').onclick = previewCustom; $('#customRun').onclick = runCustom;
 
   loadProg();
 }
-function customBody() { syncProg(); return {stage: C.stage, customs: $('#customText').value, programs: C.progs.map(p => p.kind === 'code' ? {name: p.name, code: p.text} : {name: p.name, asm: p.text})}; }
+function customBody() {
+  syncProg();
+  // 新指令的语义就用第 1 步写的那份；程序里没用到新指令也没关系
+  return {stage: G.stage, customs: $('#gText').value, programs: C.progs.map(p => p.kind === 'code' ? {name: p.name, code: p.text} : {name: p.name, asm: p.text})};
+}
 async function previewCustom() {
   const el = $('#cResult');
   try {
@@ -558,12 +959,12 @@ function initEndless() {
     const gen = ($('#gText') && $('#gText').value.trim()) ? 1 : 0;
     let h = POOL_DEF.map(([k, name, tip]) => {
       const dis = (k === 'hazard' && E.stage === 'P4') || (k === 'instr' && !users.length && !gen);
-      return `<label class="${dis ? 'dis' : ''}" title="${esc(dis ? (k === 'hazard' ? 'P4 没有流水线冒险' : '还没有这个阶段的新指令题：先在“新指令出题”里写声明或保存到题库') : tip)}"><input type="checkbox" data-p="${k}" ${E.pools.includes(k) && !dis ? 'checked' : ''} ${dis ? 'disabled' : ''}>${name}</label>`;
+      return `<label class="${dis ? 'dis' : ''}" title="${esc(dis ? (k === 'hazard' ? 'P4 没有流水线冒险' : '还没有这个阶段的新指令题：先在“新指令”页写声明或保存到题库') : tip)}"><input type="checkbox" data-p="${k}" ${E.pools.includes(k) && !dis ? 'checked' : ''} ${dis ? 'disabled' : ''}>${name}</label>`;
     }).join('');
     if (users.length || gen) {
       h += '<div style="flex-basis:100%;height:0"></div><span class="faint" style="font-size:12.5px;align-self:center">新指令：</span>';
       h += users.map(u => `<label><input type="checkbox" data-i="${esc(u.key)}" ${E.instr.includes(u.key) ? 'checked' : ''}>${esc(u.name || u.key)}</label>`).join('');
-      if (gen) h += `<label title="“新指令出题”页面里现在写着的声明"><input type="checkbox" data-i="GEN" ${E.instr.includes('GEN') ? 'checked' : ''}>出题页当前的声明</label>`;
+      if (gen) h += `<label title="“新指令”页里现在写着的声明"><input type="checkbox" data-i="GEN" ${E.instr.includes('GEN') ? 'checked' : ''}>新指令页当前的声明</label>`;
     }
     $('#ePools').innerHTML = h;
     $$('#ePools [data-p]').forEach(c => c.onchange = () => { E.pools = $$('#ePools [data-p]:checked').map(x => x.dataset.p); store.set('e.pools', E.pools); });
@@ -620,12 +1021,14 @@ function saveAsCustom(name, asm, customs, stage) {
   syncProg();
   C.progs.push({name, kind: 'asm', text: asm});
   C.cur = C.progs.length - 1;
-  if (customs && customs.trim() && $('#customText').value.trim() !== customs.trim()) {
-    if (!$('#customText').value.trim() || confirm('这个程序用到了新指令，要把新指令声明也填到自定义测试页吗？（会覆盖那里现有的声明）')) $('#customText').value = customs;
+  if (customs && customs.trim() && $('#gText').value.trim() !== customs.trim()) {
+    if (!$('#gText').value.trim() || confirm('这个程序用到了新指令，要把它的语义也填到“新指令”第 1 步吗？（会覆盖那里现有的内容）')) {
+      $('#gText').value = customs; store.set('gText', customs);
+    }
   }
-  if (stage && typeof C.setStage === 'function') C.setStage(stage);
+  if (stage && typeof G.setStage === 'function') G.setStage(stage);
   saveProgs(); loadProg();
-  showPage('custom'); history.replaceState(null, '', '#/custom');
+  showPage('gen'); genTab('test', 'prog'); history.replaceState(null, '', '#/custom');
   toast('已存为自定义测试程序，改完 CPU 后点“运行”即可重测');
 }
 
@@ -791,6 +1194,23 @@ def cco(cpu, rd, rs, rt):
 const G = {stage: store.get('gStage', 'P6'), seed: store.get('gSeed', 2026), name: null, report: null, quality: null, editing: null};
 let genPicker;
 function genNames() { return [...$('#gText').value.matchAll(/@instr\(\s*["'](\w+)/g)].map(m => m[1]); }
+function genTab(which, t) {
+  const key = which === 'src' ? 'gSrcTab' : 'gTestTab';
+  store.set(key, t);
+  $$(`#${key} button`).forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  if (which === 'src') {
+    $('#gPaneRtl').hidden = t !== 'rtl'; $('#gPaneCode').hidden = t !== 'code';
+    if (t === 'rtl') renderRtl();
+  } else {
+    $('#gPaneAuto').hidden = t !== 'auto'; $('#gPaneProg').hidden = t !== 'prog';
+  }
+}
+function genTabs() {
+  $$('#gSrcTab button').forEach(b => b.onclick = () => genTab('src', b.dataset.t));
+  $$('#gTestTab button').forEach(b => b.onclick = () => genTab('test', b.dataset.t));
+  genTab('src', store.get('gSrcTab', 'code'));
+  genTab('test', store.get('gTestTab', 'auto'));
+}
 function initGen() {
   $('#gDoc').innerHTML = GEN_DOC;
   $('#gText').value = store.get('gText', GEN_TEMPLATES['R 型运算']);
@@ -805,13 +1225,23 @@ function initGen() {
   });
   $('#gSeed').value = G.seed;
   $('#gSeed').onchange = () => { G.seed = +$('#gSeed').value || 2026; store.set('gSeed', G.seed); };
-  renderStageSeg($('#gStage'), G.stage, s => { G.stage = s; store.set('gStage', s); genPicker.refresh(); }, ['P4', 'P5', 'P6', 'P7']);
+  G.setStage = s => { G.stage = s; store.set('gStage', s); renderStageSeg($('#gStage'), G.stage, G.setStage, ['P4', 'P5', 'P6', 'P7']);
+    genPicker.refresh(); customPicker && customPicker.refresh(); if (RT.parsed) rtTranslate(); };
+  renderStageSeg($('#gStage'), G.stage, G.setStage, ['P4', 'P5', 'P6', 'P7']);
   genPicker = sourcePicker($('#gSource'), () => G.stage); genPicker.refresh();
+  genTabs();
   fillBackendSelect($('#gBackend'));
   $('#gGen').onclick = genGenerate;
   $('#gRun').onclick = genRun;
   $('#gSave').onclick = () => bankOpenForm();
   $('#gQualityBtn').onclick = () => genQuality();
+  $('#gClassBtn').onclick = () => {
+    const names = genNames();
+    if (!names.length) { toast('先写好新指令声明'); return; }
+    const box = $('#gClassCard'); box.hidden = false;
+    classCard($('#gClass'), {decl: $('#gText').value, name: names.includes(G.name) ? G.name : names[0]});
+    box.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  };
   initBankForm();
 }
 async function genGenerate() {
@@ -883,6 +1313,19 @@ function qualityHtml(r) {
   if (m.survivors.length) h += `<div><b>这些写错还测不出来</b><ul style="margin:6px 0 0 18px">${m.survivors.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <div class="faint" style="font-size:12.5px;margin-top:4px">已经搜过能区分它们的输入但没找到，多半是和原语义等价的写法。确实不等价的话，可以在声明后面手写 TESTS 补一个测试。</div></div>`;
   else if (m.total) h += '<div class="faint">常见写错都能被这套测试抓出来。</div>';
+  if (r.mars) {
+    h += `<div style="margin-top:18px"><b>课程 MARS 兼容</b>`
+      + (r.mars.length ? `<ul class="mars-warn">${r.mars.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`
+                       : '<div class="faint" style="margin-top:4px">没有发现会让同学在课程 MARS 里踩坑的写法。</div>')
+      + '</div>';
+  }
+  if (r.probe && r.probe.length) {
+    h += `<div style="margin-top:18px"><b>边界探测</b>
+      <div class="faint" style="font-size:12.5px;margin:4px 0 8px">拿这些典型输入单独跑一次新指令。逐行看一遍是不是你想要的结果；不是的话改语义，是的话想想题面有没有写清楚。</div>
+      <table class="table probe"><thead><tr><th>情况</th><th>指令</th><th>结果</th></tr></thead><tbody>`
+      + r.probe.map(p => `<tr><td>${esc(p.case)}</td><td class="mono">${esc(p.asm_line.replace(/PROBE_T/g, 'label'))}</td><td class="mono">${esc(p.result)}</td></tr>`).join('')
+      + `</tbody></table><div class="faint" style="font-size:12.5px;margin-top:6px">探测时 0x100、0x104 两个字预先放着 0x80ff7f01、0x12345678${r.probe.some(p => /HI =/.test(p.result)) ? '；HI、LO 预先是 0x80000000、0xffffffff' : ''}；未写出的寄存器都是 0。</div></div>`;
+  }
   return h;
 }
 function initBankForm() {
@@ -957,7 +1400,7 @@ async function bankEdit(key) {
     $('#gText').value = src.decl; store.set('gText', src.decl);
     renderStageSeg($('#gStage'), G.stage, s => { G.stage = s; store.set('gStage', s); genPicker.refresh(); }, ['P4', 'P5', 'P6', 'P7']);
     G.editing = key; G.quality = null;
-    uiVT(() => showPage('gen'));
+    uiVT(() => { showPage('gen'); genTab('src', 'code'); });
     bankBanner();
     $('#gQualityCard').hidden = true;
     bankOpenForm(src);
@@ -1011,7 +1454,7 @@ async function loadHistory() {
 }
 function openJob(id, problem) {
   if (problem && S.problems[problem]) { showPage('judge'); selectProblem(problem); watchJob(id, $('#result'), S.problems[problem]); }
-  else { showPage('custom'); watchJob(id, $('#cResult'), null); }
+  else { showPage('gen'); genTab('test', 'prog'); watchJob(id, $('#cResult'), null); }
   history.replaceState(null, '', '#/job/' + id);
 }
 
@@ -1053,10 +1496,107 @@ async function route() {
     try { const j = await api('/api/jobs/' + h[1]); openJob(h[1], j.kind === 'custom' ? null : j.problem); } catch (e) { toast(e.message); }
     return;
   }
-  if (['gen', 'endless', 'custom', 'lint', 'history', 'settings'].includes(h[0])) { showPage(h[0]); if (S.key) return; }
+  if (h[0] === 'custom') { showPage('gen'); genTab('test', 'prog'); if (S.key) return; }
+  else if (h[0] === 'rtl') { showPage('gen'); genTab('src', 'rtl'); if (S.key) return; }
+  else if (['gen', 'endless', 'history', 'settings', 'isefix', 'ta'].includes(h[0])) { showPage(h[0]); if (S.key) return; }
   else showPage('judge');
   let key = h[0] === 'judge' && h[1] && S.problems[decodeURIComponent(h[1])] ? decodeURIComponent(h[1]) : (S.key || store.get('last.' + S.stage));
   if (!key || !S.problems[key]) { const first = Object.values(S.problems).find(p => p.stage === S.stage); key = first && first.key; }
   if (key !== S.key) { renderList(); selectProblem(key); }
 }
 boot();
+
+
+/* ---------------- ISE Win11 修复 */
+const IF_LEVEL = {ok: ['ac', '正常'], warn: ['part', '注意'], bad: ['wa', '有问题'], info: ['', '提示']};
+async function renderIseFix(note) {
+  const box = $('#ifPatch');
+  let st;
+  try { st = await api('/api/isefix/status'); } catch (e) { box.innerHTML = `<div class="err-box">${esc(e.message)}</div>`; return; }
+  $('#ifEnv').innerHTML = st.environment.map(x => `<div class="if-row"><span class="if-tag ${IF_LEVEL[x.level][0]}">${IF_LEVEL[x.level][1]}</span><div><b>${esc(x.title)}</b><div class="faint" style="font-size:12.5px;margin-top:2px">${esc(x.detail)}</div></div></div>`).join('');
+  if (!st.windows) { box.innerHTML = '<div class="faint">ISE 只能在 Windows 上使用，这台电脑不需要修复。</div>'; return; }
+  if (!st.ok) {
+    box.innerHTML = `<div class="err-box">${esc(st.message)}</div><button class="btn" id="ifGoSettings">去填写 ISE 安装目录</button>`;
+    $('#ifGoSettings').onclick = () => { showPage('settings'); history.replaceState(null, '', '#/settings'); };
+    return;
+  }
+  const files = st.files.map(f => `<div class="if-row"><span class="if-tag ${f.state === 'patched' ? 'ac' : 'part'}">${f.state === 'patched' ? '已修复' : f.state === 'original' ? '原版' : '出错'}</span><span class="mono" style="font-size:12.5px">${esc(f.path.replace(/\//g, '\\'))}\\libPortability.dll</span></div>`).join('');
+  const backups = st.files.some(f => f.backup);
+  box.innerHTML = `
+    <div><span class="faint">ISE 安装目录</span><div class="mono" style="margin-top:2px">${esc(st.path)}</div></div>
+    <div class="if-big ${st.patched ? 'ok' : ''}">${st.patched ? '已经修复，ISE 可以正常打开文件对话框' : st.nosh ? '还没有修复' : '找不到 libPortabilityNOSH.dll，ISE 可能安装不完整'}</div>
+    <div>${files || '<div class="faint">没有找到 64 位的 libPortability.dll</div>'}</div>
+    <div class="row">${st.patched ? '' : `<button class="btn primary" id="ifApply" ${st.nosh ? '' : 'disabled'}>一键修复</button>`}
+      ${backups ? '<button class="btn ghost" id="ifRestore">还原</button>' : ''}<button class="btn ghost" id="ifRefresh">重新检测</button></div>
+    <div class="faint" style="font-size:12.5px">修复前请先关闭 ISE、ISim 和 License 管理器。</div>
+    <div id="ifMsg">${note || ''}</div>`;
+  const act = async (url, btn) => {
+    btn.disabled = true;
+    try {
+      const r = await api(url, {});
+      let h = `<div class="hint-box">${esc(r.message)}</div>`;
+      if (r.need_admin) {
+        h += `<button class="btn primary" id="ifElevate" style="margin-top:8px">用管理员权限完成</button><div class="faint" style="font-size:12.5px;margin-top:4px">会弹出 Windows 的权限确认窗口。也可以手动以管理员身份运行：<span class="mono">${esc(r.script)}</span></div>`;
+      }
+      await renderIseFix(h);
+      if (r.need_admin) $('#ifElevate').onclick = async () => { try { const e = await api('/api/isefix/elevate', {script: r.script}); $('#ifMsg').innerHTML = `<div class="hint-box">${esc(e.message)}</div>`; } catch (e) { toast(e.message, 5000); } };
+    } catch (e) { toast(e.message, 6000); btn.disabled = false; }
+  };
+  if ($('#ifApply')) $('#ifApply').onclick = e => act('/api/isefix/apply', e.target);
+  if ($('#ifRestore')) $('#ifRestore').onclick = e => act('/api/isefix/restore', e.target);
+  $('#ifRefresh').onclick = () => renderIseFix();
+}
+$('#ifTest').onclick = async () => {
+  const btn = $('#ifTest'), out = $('#ifTestResult');
+  btn.disabled = true; out.innerHTML = '<div class="row"><span class="spin"></span> 正在用 fuse 编译并运行…</div>';
+  try {
+    const r = await api('/api/isefix/selftest', {});
+    out.innerHTML = `<div class="if-big ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'ISim 正常' : 'ISim 有问题'}</div>` +
+      r.steps.map(x => `<div class="if-row"><span class="if-tag ${x.ok ? 'ac' : 'wa'}">${x.ok ? '通过' : '失败'}</span><div><b>${esc(x.name)}</b>${x.ok ? '' : `<pre class="code" style="margin-top:6px;max-height:160px;overflow:auto">${esc(x.detail)}</pre>`}</div></div>`).join('') +
+      `<div class="hint-box" style="margin-top:8px">${esc(r.advice)}</div>`;
+  } catch (e) { out.innerHTML = `<div class="err-box">${esc(e.message)}</div>`; }
+  btn.disabled = false;
+};
+
+
+/* ---------------- 课程 MARS 用的 .class */
+async function downloadFile(url, body, filename) {
+  const opt = body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {};
+  const r = await fetch(url, opt);
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { msg = (await r.json()).error || msg; } catch (e) { /* 不是 JSON */ }
+    throw new Error(msg);
+  }
+  const blob = await r.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function classCard(el, src) {
+  // src：{problem: key}（题库里的题）或 {decl, name}（新指令出题页里还没保存的声明）
+  el.innerHTML = '<div class="faint">正在生成 .class 信息…</div>';
+  const get = kind => src.problem
+    ? [`/api/class?problem=${encodeURIComponent(src.problem)}&kind=${kind}`, null]
+    : ['/api/class', {decl: src.decl, name: src.name, kind}];
+  let info;
+  try { const [u, b] = get('info'); info = await api(u, b === null ? undefined : b); }
+  catch (e) { el.innerHTML = `<div class="faint">${esc(e.message)}</div>`; return; }
+  if (!info.ok) { el.innerHTML = `<div class="label-sm" style="margin-top:0">课程 MARS 用的 .class</div><div class="faint" style="font-size:12.5px">${esc(info.error)}</div>`; return; }
+  const canClass = info.precompiled || info.javac;
+  el.innerHTML = `${el.id === 'gClass' ? '' : '<div class="label-sm" style="margin-top:0">课程 MARS 用的 .class</div>'}
+    <div class="faint" style="font-size:12.5px">导入课上发的 MARS 后，就能在汇编里直接写这条新指令，用 MARS 跑出标准轨迹。</div>
+    <div class="class-meta"><span class="mono">${esc(info.template)}</span><span class="mono faint">${esc(info.encoding)}</span></div>
+    <div class="row"><button class="btn sm primary" data-cls="class" ${canClass ? '' : 'disabled'}>下载 ${esc(info.name)}.class</button><button class="btn sm ghost" data-cls="java">Java 源码</button></div>
+    ${info.warn ? `<div class="faint" style="font-size:12.5px;color:var(--warn,#b7791f)">${esc(info.warn)}</div>` : ''}
+    ${canClass ? '' : '<div class="faint" style="font-size:12.5px">这台电脑没有 JDK（javac），暂时编译不了；装好 JDK 8 或更高版本后重启 CO Card。也可以先下载 Java 源码。</div>'}
+    <details><summary class="faint" style="font-size:12.5px">怎么用</summary><div class="desc" style="font-size:12.5px;margin-top:6px">${esc(info.usage)}</div></details>`;
+  el.querySelectorAll('[data-cls]').forEach(btn => btn.onclick = async () => {
+    const kind = btn.dataset.cls, [u, b] = get(kind);
+    btn.disabled = true;
+    try { await downloadFile(u, b, `${info.name}.${kind}`); }
+    catch (e) { toast(e.message, 7000); }
+    btn.disabled = false;
+  });
+}

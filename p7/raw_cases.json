@@ -7975,7 +7975,7 @@
     "chapter": "01_课上考试P7",
     "title": "写一次：计数加 1，读回原值",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -7992,7 +7992,7 @@
     "chapter": "01_课上考试P7",
     "title": "连写 15 次后读到 deadbeef，第 16 次写报 AdES",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8009,7 +8009,7 @@
     "chapter": "01_课上考试P7",
     "title": "题面样例：mtc0 标坏后读 deadbeef，翻新后读回原值",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8026,7 +8026,7 @@
     "chapter": "01_课上考试P7",
     "title": "lb 2($0)：从 deadbeef 截取并符号扩展",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8043,7 +8043,7 @@
     "chapter": "01_课上考试P7",
     "title": "lh 0($0)：从 deadbeef 截取并符号扩展",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8060,7 +8060,7 @@
     "chapter": "01_课上考试P7",
     "title": "lh 2($0)：从 deadbeef 截取并符号扩展",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8077,7 +8077,7 @@
     "chapter": "01_课上考试P7",
     "title": "lb 3($0)：从 deadbeef 截取并符号扩展",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8094,7 +8094,7 @@
     "chapter": "01_课上考试P7",
     "title": "sb 也计入所在字的写入次数",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8111,7 +8111,7 @@
     "chapter": "01_课上考试P7",
     "title": "sh 写已损坏的字报 AdES",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8128,7 +8128,7 @@
     "chapter": "01_课上考试P7",
     "title": "sb 写已损坏的字报 AdES（延迟槽）",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8145,7 +8145,7 @@
     "chapter": "01_课上考试P7",
     "title": "cp0_hi[3:0] 对应第 8 个字 0x20",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8162,7 +8162,7 @@
     "chapter": "01_课上考试P7",
     "title": "cp0_hi[31:28] 对应 0x3c；0x40 不是闪存",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8179,7 +8179,7 @@
     "chapter": "01_课上考试P7",
     "title": "闪存之外的地址不计数",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8196,7 +8196,7 @@
     "chapter": "01_课上考试P7",
     "title": "损坏的字非对齐 lw 仍报 AdEL",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8213,7 +8213,7 @@
     "chapter": "01_课上考试P7",
     "title": "地址计算溢出优先报原有的 AdES",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8230,7 +8230,7 @@
     "chapter": "01_课上考试P7",
     "title": "计数 14 再写一次：写入成功并变成损坏",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8247,7 +8247,7 @@
     "chapter": "01_课上考试P7",
     "title": "翻新后可以继续写，计数从 mtc0 的值继续",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8264,7 +8264,7 @@
     "chapter": "01_课上考试P7",
     "title": "全部标坏：16 个字都读到 deadbeef，写报 AdES",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8281,7 +8281,7 @@
     "chapter": "01_课上考试P7",
     "title": "mtc0 后紧跟 lw（CP0 冒险）",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8298,7 +8298,7 @@
     "chapter": "01_课上考试P7",
     "title": "sw 后紧跟 mfc0 读计数（计数冒险）",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8315,7 +8315,7 @@
     "chapter": "01_课上考试P7",
     "title": "写到 15 后紧跟 lw 读到 deadbeef，再写报 AdES",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8332,7 +8332,7 @@
     "chapter": "01_课上考试P7",
     "title": "被中断的 sw 不计数，返回后重新执行",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8349,7 +8349,7 @@
     "chapter": "01_课上考试P7",
     "title": "中断与损坏写在同一条指令上：先响应中断",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8366,7 +8366,7 @@
     "chapter": "01_课上考试P7",
     "title": "两个寄存器交叉写入，mfc0 读回计数",
     "tags": [
-      "Bad_Flash",
+      "flash_wear",
       "独立复位",
       "混合前序指令"
     ],
@@ -8383,7 +8383,7 @@
     "chapter": "01_课上考试P7",
     "title": "复位后不保护：sw 正常写入",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8400,7 +8400,7 @@
     "chapter": "01_课上考试P7",
     "title": "sw 写受保护的第 0 页：Trap(20)，内容不变",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8417,7 +8417,7 @@
     "chapter": "01_课上考试P7",
     "title": "sh 写受保护的第 0 页：Trap(20)，内容不变",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8434,7 +8434,7 @@
     "chapter": "01_课上考试P7",
     "title": "sb 写受保护的第 0 页：Trap(20)，内容不变",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8451,7 +8451,7 @@
     "chapter": "01_课上考试P7",
     "title": "只保护第 3 页：第 2、4 页照常写，第 3 页报错",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8468,7 +8468,7 @@
     "chapter": "01_课上考试P7",
     "title": "页边界：0x3fc 属于第 0 页，0x400 属于第 1 页",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8485,7 +8485,7 @@
     "chapter": "01_课上考试P7",
     "title": "最后一页（第 11 页，0x2c00~0x2fff）",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8502,7 +8502,7 @@
     "chapter": "01_课上考试P7",
     "title": "mtc0 写全 1：[31:12] 不写入，读回 0x00000fff；读不受影响",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8519,7 +8519,7 @@
     "chapter": "01_课上考试P7",
     "title": "只写高位：读回 0，所有页都可写",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8536,7 +8536,7 @@
     "chapter": "01_课上考试P7",
     "title": "全部保护时 lw/lh/lb 仍然正常",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8553,7 +8553,7 @@
     "chapter": "01_课上考试P7",
     "title": "非对齐写受保护页：先报原有的 AdES(5)",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8570,7 +8570,7 @@
     "chapter": "01_课上考试P7",
     "title": "地址计算溢出：先报原有的 AdES(5)",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8587,7 +8587,7 @@
     "chapter": "01_课上考试P7",
     "title": "DM 之外（0x3000）按原规则报 AdES(5)",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8604,7 +8604,7 @@
     "chapter": "01_课上考试P7",
     "title": "全部保护时写 0x7f20 不受影响（不是 DM）",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8621,7 +8621,7 @@
     "chapter": "01_课上考试P7",
     "title": "受保护的写在延迟槽里：成立分支",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8638,7 +8638,7 @@
     "chapter": "01_课上考试P7",
     "title": "受保护的写在延迟槽里：不成立分支",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8655,7 +8655,7 @@
     "chapter": "01_课上考试P7",
     "title": "mtc0 改保护位后紧跟 sw（CP0 冒险）",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8672,7 +8672,7 @@
     "chapter": "01_课上考试P7",
     "title": "先写后保护：保护后的写被忽略，读到原值",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8689,7 +8689,7 @@
     "chapter": "01_课上考试P7",
     "title": "解除保护后可以再写",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8706,7 +8706,7 @@
     "chapter": "01_课上考试P7",
     "title": "中断与受保护的写在同一条指令：先响应中断，返回后报 Trap",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8723,7 +8723,7 @@
     "chapter": "01_课上考试P7",
     "title": "地址由前一条指令算出（转发）后写受保护页",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8740,7 +8740,7 @@
     "chapter": "01_课上考试P7",
     "title": "保护位 0xa5a：逐页写一次",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8757,7 +8757,7 @@
     "chapter": "01_课上考试P7",
     "title": "lw 后紧跟 sw 同页：Trap 且不写入",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],
@@ -8774,7 +8774,7 @@
     "chapter": "01_课上考试P7",
     "title": "乘法进行中写受保护页：Trap 不影响 HI/LO",
     "tags": [
-      "Write_Protect",
+      "Trap",
       "独立复位",
       "混合前序指令"
     ],

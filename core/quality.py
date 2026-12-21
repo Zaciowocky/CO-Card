@@ -578,6 +578,9 @@ def analyze(stage, decl, seed=2026, fill=True):
             total = again["total"]
     if fill:
         cov = measure(stage, programs + added, customs, target)
+    from . import probe
     return dict(name=target.name, coverage=cov.summary(), added=[dict(title=t, asm=a) for t, a in added],
                 mutation=dict(total=total, killed=killed, survivors=[d for d, _ in survivors]),
-                points=len(programs) + len(added))
+                points=len(programs) + len(added),
+                mars=probe.mars_warnings(stage, customs, programs + added),
+                probe=probe.boundary_probe(stage, customs))

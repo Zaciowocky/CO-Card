@@ -13368,5 +13368,525 @@
         "oracle_mode": "exact"
       }
     ]
+  },
+  "Q14": {
+    "id": "Q14",
+    "name": "reg_write_protect",
+    "format": "沿用原有指令格式",
+    "encoding_bits": null,
+    "encoding_note": "不增加指令。新增 CP0 18 号 GPR_Protect，可以用 mfc0、mtc0 读写，复位为 0；新增异常，ExcCode = 13（题面称 trap 异常）。",
+    "original_bits": null,
+    "original": null,
+    "kind": "custom",
+    "description": "GPR_Protect 的第 1 ~ 31 位依次对应 1 ~ 31 号通用寄存器：为 1 表示禁止写入，为 0 表示可以写入。第 0 位恒为 0，mtc0 写入时忽略（$0 本来就写不进去）。\n凡是要写非 0 通用寄存器的指令（运算类、lui、load、jal 写 $31、mfhi、mflo、mfc0），如果目标寄存器对应的位为 1，就不写入，产生 ExcCode = 13 的异常。目标是 $0 时永远不触发；不写通用寄存器的指令（store、分支、j、jr、mult/div、mthi/mtlo、mtc0、eret、syscall）完全不受影响，乘除只写 HI/LO 也不算。",
+    "rtl": "wire [4:0] dst = 这条指令要写的通用寄存器;        // 不写通用寄存器时为 0\nwire protected = (dst != 5'd0) && CP0[18][dst];\n\n// 优先级最低：所有原有异常都没有时才检查\nif (ExcCode == 5'd0 && gpr_write && protected)\n    ExcCode = 5'd13;                                // 不写入 GPR\n\n// mtc0 写 18 号：第 0 位恒为 0\nif (mtc0 && rd == 18) CP0[18] <= {GPR[rt][31:1], 1'b0};",
+    "other": "优先级排在所有原有异常之后：取指 AdEL、RI、Ov、load 的 AdEL 等都先报。中断和这个异常落在同一条指令上时先响应中断，返回后这条指令重新执行再报 13。被拦下的指令不产生任何效果，比如 jal 既不写 $31 也不跳转；在延迟槽里时 EPC、BD 照常处理。注意 mtc0 改 GPR_Protect 和紧跟的写寄存器指令之间有数据相关。",
+    "source": "2026 课上 P7（第 3 次，reg_write_protect）",
+    "stage": "P7",
+    "group": "exam",
+    "path": "tests/01_课上考试P7/Q14",
+    "cases": [
+      {
+        "id": "Q14-01",
+        "label": "01",
+        "title": "复位后不保护：照常写寄存器，mfc0 读回 0",
+        "cycles": 12000,
+        "finish_pc": "000031c8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_80": "00003160",
+          "finish": "000031c8",
+          "halt": "000031cc",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-02",
+        "label": "02",
+        "title": "R 型运算写受保护的 $5：ExcCode 13，$5 不变",
+        "cycles": 12000,
+        "finish_pc": "000031c8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_80": "00003160",
+          "finish": "000031c8",
+          "halt": "000031cc",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-03",
+        "label": "03",
+        "title": "addi 写受保护的 rt",
+        "cycles": 12000,
+        "finish_pc": "000031b0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_74": "00003148",
+          "finish": "000031b0",
+          "halt": "000031b4",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-04",
+        "label": "04",
+        "title": "lui 写受保护寄存器",
+        "cycles": 12000,
+        "finish_pc": "000031a0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_70": "00003138",
+          "finish": "000031a0",
+          "halt": "000031a4",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-05",
+        "label": "05",
+        "title": "lw 写受保护寄存器：不写入，内存不受影响",
+        "cycles": 12000,
+        "finish_pc": "000031bc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_76": "00003150",
+          "finish": "000031bc",
+          "halt": "000031c0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-06",
+        "label": "06",
+        "title": "lb 写受保护寄存器（在成立分支的延迟槽里）",
+        "cycles": 12000,
+        "finish_pc": "000031bc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_76": "00003154",
+          "finish": "000031bc",
+          "halt": "000031c0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-07",
+        "label": "07",
+        "title": "mfhi 写受保护寄存器；HI 不变，换个寄存器能读出",
+        "cycles": 12000,
+        "finish_pc": "000031bc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_77": "00003154",
+          "finish": "000031bc",
+          "halt": "000031c0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-08",
+        "label": "08",
+        "title": "mflo 写受保护寄存器",
+        "cycles": 12000,
+        "finish_pc": "000031dc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_85": "00003174",
+          "finish": "000031dc",
+          "halt": "000031e0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-09",
+        "label": "09",
+        "title": "mfc0 写受保护寄存器；换个寄存器读回保护位",
+        "cycles": 12000,
+        "finish_pc": "000031d0",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_82": "00003168",
+          "finish": "000031d0",
+          "halt": "000031d4",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-10",
+        "label": "10",
+        "title": "jal 要写受保护的 $31：报 13，不链接也不跳转",
+        "cycles": 12000,
+        "finish_pc": "000031bc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_76": "00003150",
+          "q14_jal_target": "00003158",
+          "finish": "000031bc",
+          "halt": "000031c0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-11",
+        "label": "11",
+        "title": "第 0 位写入 1：读回 0，写 $0 不报异常",
+        "cycles": 12000,
+        "finish_pc": "000031dc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_85": "00003174",
+          "finish": "000031dc",
+          "halt": "000031e0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-12",
+        "label": "12",
+        "title": "$1~$15、$28、$31 全部保护：写 $0、sw、分支、乘除、写 HI/LO 都不受影响",
+        "cycles": 12000,
+        "finish_pc": "000031e8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_82": "00003168",
+          "q14_skip": "0000317c",
+          "finish": "000031e8",
+          "halt": "000031ec",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-13",
+        "label": "13",
+        "title": "只保护 $5：$4、$6 照常写，$5 报错",
+        "cycles": 12000,
+        "finish_pc": "000031c4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_80": "00003160",
+          "finish": "000031c4",
+          "halt": "000031c8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-14",
+        "label": "14",
+        "title": "add 溢出且目标受保护：先报原有的 Ov(12)",
+        "cycles": 12000,
+        "finish_pc": "000031d4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_84": "00003170",
+          "finish": "000031d4",
+          "halt": "000031d8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-15",
+        "label": "15",
+        "title": "lw 未对齐且目标受保护：先报原有的 AdEL(4)",
+        "cycles": 12000,
+        "finish_pc": "000031ac",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_74": "00003148",
+          "finish": "000031ac",
+          "halt": "000031b0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-16",
+        "label": "16",
+        "title": "load 地址越界且目标受保护：先报原有的 AdEL(4)",
+        "cycles": 12000,
+        "finish_pc": "000031bc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_78": "00003158",
+          "finish": "000031bc",
+          "halt": "000031c0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-17",
+        "label": "17",
+        "title": "未知指令（rd 字段指向受保护寄存器）：报原有的 RI(10)",
+        "cycles": 12000,
+        "finish_pc": "000031c4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_80": "00003160",
+          "finish": "000031c4",
+          "halt": "000031c8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-18",
+        "label": "18",
+        "title": "mtc0 刚设好保护位，紧跟着写该寄存器（CP0 冒险）",
+        "cycles": 12000,
+        "finish_pc": "000031d4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_84": "00003170",
+          "finish": "000031d4",
+          "halt": "000031d8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-19",
+        "label": "19",
+        "title": "解除保护后可以再写",
+        "cycles": 12000,
+        "finish_pc": "000031bc",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_77": "00003154",
+          "finish": "000031bc",
+          "halt": "000031c0",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-20",
+        "label": "20",
+        "title": "中断与受保护的写在同一条指令：先响应中断，返回后报 13",
+        "cycles": 12000,
+        "finish_pc": "000031c8",
+        "interrupts": [
+          {
+            "target_pc": "00003154",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          }
+        ],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_81": "00003164",
+          "finish": "000031c8",
+          "halt": "000031cc",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-21",
+        "label": "21",
+        "title": "受保护的写在不成立分支的延迟槽里",
+        "cycles": 12000,
+        "finish_pc": "000031b8",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_76": "00003154",
+          "finish": "000031b8",
+          "halt": "000031bc",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-22",
+        "label": "22",
+        "title": "保护位 0xa5a：$1~$12 逐个写一次",
+        "cycles": 12000,
+        "finish_pc": "00003330",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_72": "00003140",
+          "resume_81": "00003164",
+          "resume_90": "00003188",
+          "resume_99": "000031ac",
+          "resume_108": "000031d0",
+          "resume_117": "000031f4",
+          "resume_126": "00003218",
+          "resume_135": "0000323c",
+          "resume_144": "00003260",
+          "resume_153": "00003284",
+          "resume_162": "000032a8",
+          "resume_171": "000032cc",
+          "finish": "00003330",
+          "halt": "00003334",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-23",
+        "label": "23",
+        "title": "lw 后紧跟写受保护寄存器（load-use 暂停中被拦下）",
+        "cycles": 12000,
+        "finish_pc": "000031c4",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_79": "0000315c",
+          "finish": "000031c4",
+          "halt": "000031c8",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "Q14-24",
+        "label": "24",
+        "title": "保护 $1、$15、$28：逐个被拦下，mfc0 读回 0x10008002",
+        "cycles": 12000,
+        "finish_pc": "00003208",
+        "interrupts": [],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume_78": "00003158",
+          "resume_87": "0000317c",
+          "resume_96": "000031a0",
+          "finish": "00003208",
+          "halt": "0000320c",
+          "handler": "00004180",
+          "sync": "000041ac",
+          "return": "000041b0"
+        },
+        "oracle_mode": "exact"
+      }
+    ]
   }
 }

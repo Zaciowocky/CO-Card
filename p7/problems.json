@@ -54,5 +54,9 @@
   "Q13": {
     "name": "Trap",
     "count": 24
+  },
+  "Q14": {
+    "name": "reg_write_protect",
+    "count": 24
   }
 }

@@ -151,6 +151,9 @@ def reference(words,case,mutation=None):
                     if q=='Q07' and n==4 and addr<0x3000:actions.append(('snapshot',addr,b if mutation=='withdraw_use_new' else read(addr,4)))
                     actions.append(('store',addr,n,b))
         else:code=code or 10
+        if q=='Q14' and not code and mutation!='ignore_reg_protect':  # Q14：写被保护的非 0 通用寄存器，优先级最低
+            dst=next((x[1] for x in actions if x[0]=='reg'),0)
+            if dst and (c[18]>>dst)&1:code=13
         hist[name]=hist.get(name,0)+1
         if code and not c[12]&2:
             trap(code,False if mutation=='drop_bd' else bd,'exception');continue
@@ -170,6 +173,7 @@ def reference(words,case,mutation=None):
                 elif regno==14 or q=='Q06' and regno==15:c[regno]=value
                 elif q=='Q07' and regno in (18,19):c[regno]=value
                 elif q=='Q13' and regno==18:c[18]=value&0xfff
+                elif q=='Q14' and regno==18:c[18]=value&0xfffffffe
                 elif q in ('Q08','Q09','Q11','Q12') and regno in (18,19):c[regno]=value&(65535 if q=='Q11' and regno==19 else MASK)
         if pc==int(case['finish_pc'],16):
             assert r[30]==0xcafe

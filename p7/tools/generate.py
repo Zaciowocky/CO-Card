@@ -4,7 +4,7 @@ from isa import Program,MASK
 from reference import reference,hx
 ROOT=Path(__file__).resolve().parents[1]
 sys.stdout.reconfigure(encoding='utf-8')
-NAMES={'Q01':'syscall','Q02':'teq','Q03':'tltiu','Q04':'kernel_space','Q05':'privileged_instruction','Q06':'EBase','Q07':'withdraw','Q08':'Watch','Q09':'Memory_Limitation','Q10':'monitor','Q11':'Integer_Overflow','Q12':'flash_wear','Q13':'Trap'}
+NAMES={'Q01':'syscall','Q02':'teq','Q03':'tltiu','Q04':'kernel_space','Q05':'privileged_instruction','Q06':'EBase','Q07':'withdraw','Q08':'Watch','Q09':'Memory_Limitation','Q10':'monitor','Q11':'Integer_Overflow','Q12':'flash_wear','Q13':'Trap','Q14':'reg_write_protect'}
 
 def warmup(p,seed,memory=True,count=32):
     rng=random.Random(seed)
@@ -35,6 +35,7 @@ def bad_pc(p,target):
 def irq(case,pc):case['interrupts'].append({'target_pc':hx(pc),'trigger':'first_negedge_macroscopic_pc_match','hold_until':'accepted_m_int_write_7f20_7f23'})
 
 def tail(p,q):
+    if q=='Q14':p.emit('mfc0',18,18);p.cp(18,0)   # 先读回再解除保护，后面的检查指令才写得进寄存器
     if q=='Q08':p.cp(19,0)
     elif q=='Q09':p.cp(18,0);p.cp(19,0)
     elif q=='Q10':p.monitor(20,0)
@@ -514,6 +515,87 @@ def topic(q,n):
         else:
             wp(1<<10);p.emit('mult',2,3);fault(p,'sw',(2,0x2800,0));p.emit('mflo',5)
             c['title']='乘法进行中写受保护页：Trap 不影响 HI/LO';c['expected_codes']=[20]
+    elif q=='Q14':
+        # CP0[18] 第 i 位为 1 时禁止写 i 号通用寄存器（第 0 位恒为 0），写则 ExcCode=13，优先级在所有原有异常之后。
+        # 异常处理程序和测试框架要用 $16~$27、$29、$30，所以测试只保护 $1~$15、$28、$31。
+        gp=lambda m:p.cp(18,m)
+        ALL=0x9000fffe
+        p.li(2,0x13572468);p.li(3,0x0000abcd);p.li(4,0x700);p.emit('sw',2,0,4)
+        if k==0:
+            p.emit('mfc0',5,18);fault(p,'or',(5,2,3));p.emit('or',6,5,0)
+            c['title']='复位后不保护：照常写寄存器，mfc0 读回 0';c['expected_codes']=[]
+        elif k==1:
+            gp(1<<5);fault(p,'or',(5,2,3));p.emit('or',6,5,0)
+            c['title']='R 型运算写受保护的 $5：ExcCode 13，$5 不变';c['expected_codes']=[13]
+        elif k==2:
+            gp(1<<6);fault(p,'addi',(6,2,1));p.emit('or',7,6,0)
+            c['title']='addi 写受保护的 rt';c['expected_codes']=[13]
+        elif k==3:
+            gp(1<<7);fault(p,'lui',(7,0x1234));p.emit('or',8,7,0)
+            c['title']='lui 写受保护寄存器';c['expected_codes']=[13]
+        elif k==4:
+            gp(1<<8);fault(p,'lw',(8,0,4));p.emit('or',9,8,0);p.emit('lw',10,0,4)
+            c['title']='lw 写受保护寄存器：不写入，内存不受影响';c['expected_codes']=[13]
+        elif k==5:
+            gp(1<<9);fault(p,'lb',(9,3,4),1);p.emit('or',10,9,0)
+            c['title']='lb 写受保护寄存器（在成立分支的延迟槽里）';c['expected_codes']=[13]
+        elif k==6:
+            gp(1<<10);p.emit('mult',2,3);fault(p,'mfhi',(10,));p.emit('mfhi',11)
+            c['title']='mfhi 写受保护寄存器；HI 不变，换个寄存器能读出';c['expected_codes']=[13]
+        elif k==7:
+            gp(1<<11);p.emit('multu',2,3);fault(p,'mflo',(11,));p.emit('mflo',12)
+            c['title']='mflo 写受保护寄存器';c['expected_codes']=[13]
+        elif k==8:
+            gp(1<<12);fault(p,'mfc0',(12,18));p.emit('mfc0',13,18)
+            c['title']='mfc0 写受保护寄存器；换个寄存器读回保护位';c['expected_codes']=[13]
+        elif k==9:
+            gp(1<<31);fault(p,'jal',('q14_jal_target',));p.emit('or',5,31,0);p.label('q14_jal_target');p.emit('or',6,31,0)
+            c['title']='jal 要写受保护的 $31：报 13，不链接也不跳转';c['expected_codes']=[13]
+        elif k==10:
+            p.li(1,0xffffffff);p.li(5,1);p.emit('mtc0',5,18);p.emit('mfc0',6,18);fault(p,'or',(0,2,3));p.emit('ori',0,0,0x55)
+            c['title']='第 0 位写入 1：读回 0，写 $0 不报异常';c['expected_codes']=[]
+        elif k==11:
+            gp(ALL);fault(p,'or',(0,2,3));p.emit('mfc0',18,18);p.emit('sw',2,4,4);p.emit('beq',2,2,'q14_skip');p.nop();p.label('q14_skip')
+            p.emit('mult',2,3);p.emit('mthi',2);p.emit('mfhi',18)
+            c['title']='$1~$15、$28、$31 全部保护：写 $0、sw、分支、乘除、写 HI/LO 都不受影响';c['expected_codes']=[]
+        elif k==12:
+            gp(1<<5);p.emit('or',4,2,3);p.emit('or',6,2,3);fault(p,'or',(5,2,3))
+            c['title']='只保护 $5：$4、$6 照常写，$5 报错';c['expected_codes']=[13]
+        elif k==13:
+            gp(1<<5);p.li(1,0x7fffffff);fault(p,'add',(5,1,1))
+            c['title']='add 溢出且目标受保护：先报原有的 Ov(12)';c['expected_codes']=[12]
+        elif k==14:
+            gp(1<<6);fault(p,'lw',(6,2,4))
+            c['title']='lw 未对齐且目标受保护：先报原有的 AdEL(4)';c['expected_codes']=[4]
+        elif k==15:
+            gp(1<<7);p.li(1,0x3000);fault(p,'lh',(7,0,1))
+            c['title']='load 地址越界且目标受保护：先报原有的 AdEL(4)';c['expected_codes']=[4]
+        elif k==16:
+            gp(1<<8);fault(p,'raw',(0x7c000000|(8<<11),))
+            c['title']='未知指令（rd 字段指向受保护寄存器）：报原有的 RI(10)';c['expected_codes']=[10]
+        elif k==17:
+            p.li(1,1<<7);p.emit('mtc0',1,18);fault(p,'ori',(7,0,5))
+            c['title']='mtc0 刚设好保护位，紧跟着写该寄存器（CP0 冒险）';c['expected_codes']=[13]
+        elif k==18:
+            gp(1<<8);gp(0);fault(p,'or',(8,2,3));p.emit('or',9,8,0)
+            c['title']='解除保护后可以再写';c['expected_codes']=[]
+        elif k==19:
+            gp(1<<9);p.cp(12,0x1001);at=fault(p,'or',(9,2,3));irq(c,at)
+            c['title']='中断与受保护的写在同一条指令：先响应中断，返回后报 13';c['expected_codes']=[0,13]
+        elif k==20:
+            gp(1<<10);fault(p,'addi',(10,2,1),2)
+            c['title']='受保护的写在不成立分支的延迟槽里';c['expected_codes']=[13]
+        elif k==21:
+            mask=0xa5a;gp(mask);codes=[]
+            for r in range(1,13):
+                fault(p,'or',(r,2,3) if r not in (2,3) else (r,0,4));codes.append(13 if (mask>>r)&1 else None)
+            c['title']='保护位 0xa5a：$1~$12 逐个写一次';c['expected_codes']=[x for x in codes if x]
+        elif k==22:
+            gp(1<<11);p.emit('lw',4,0,4);fault(p,'or',(11,4,4));p.emit('or',12,4,0)
+            c['title']='lw 后紧跟写受保护寄存器（load-use 暂停中被拦下）';c['expected_codes']=[13]
+        else:
+            gp(1<<28|1<<15|1<<1);fault(p,'or',(28,2,3));fault(p,'ori',(15,0,7));fault(p,'or',(1,2,3));p.emit('mfc0',14,18)
+            c['title']='保护 $1、$15、$28：逐个被拦下，mfc0 读回 0x10008002';c['expected_codes']=[13,13,13]
     tail(p,q);p.finish();p.handler(q)
     if q=='Q06' and c['extra_handler']!=0x4180:p.handler(q,c['extra_handler'],'_alt')
     return p,c

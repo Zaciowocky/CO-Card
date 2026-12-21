@@ -22,6 +22,11 @@ FIELD_TOKEN = {"rs": "rs", "rt": "rt", "rd": "rd", "base": "base", "sa": "shamt"
                "target": "target26", "index": "target26"}
 
 
+
+def _zx(code, w):
+    """取低 w 位。w 为 32 时写成 u32(x)，和 zext(x, 32) 等价但更好读。"""
+    return f"u32({code})" if w == 32 else f"zext({code}, {w})"
+
 def _clean_html(text):
     t = text.replace("\r\n", "\n")
     t = re.sub(r"<sub>\s*(.*?)\s*</sub>", lambda m: "_{" + m.group(1) + "}", t, flags=re.S | re.I)
@@ -416,7 +421,7 @@ class Parser:
                 self.ctx.note(self.line, "“>>>”按算术右移（Verilog 的写法）翻译")
             elif op in ("<<", "sll"):
                 lw = left.width if isinstance(left.width, int) else None
-                left = E(f"zext(({left.code} << {right.code}), {lw})", lw) if lw and lw >= 32 else E(f"({left.code} << {right.code})", None)
+                left = E(_zx(f"({left.code} << {right.code})", lw), lw) if lw and lw >= 32 else E(f"({left.code} << {right.code})", None)
             else:
                 left = E(f"({left.code} >> {right.code})", left.width)
         return left
@@ -590,14 +595,14 @@ class Ctx:
         """+ - << 的结果按操作数位宽截断（32 位寄存器相加仍是 32 位；要 33 位得像手册那样先拼一位）。
         只在两边位宽都已知、且至少有一边是 32 位或更宽时截断：小位段加常数（2 + x_{1..0}）不截。"""
         if a is None:
-            return E(f"zext({e.code}, {e.width})", e.width) if isinstance(e.width, int) and e.width else e
+            return E(_zx(e.code, e.width), e.width) if isinstance(e.width, int) and e.width else e
         # 常数不参与判断：0 - d、GPR[rs] + 1 的位宽取变量那一边
         ws = [x.width for x in (a, b) if x.const is None]
         if not ws or any(not isinstance(w, int) for w in ws):
             return E(e.code, None)
         w = max(ws)
         if w >= 32:
-            return E(f"zext({e.code}, {w})", w)
+            return E(_zx(e.code, w), w)
         # 小位段相加（popcount(x) + 1、2 + x_{1..0}）：不截；加法的结果多一位一定装得下，减法可能为负，位宽不确定
         if " + " in e.code and " - " not in e.code:
             consts = [x.const for x in (a, b) if x.const is not None]
@@ -717,7 +722,7 @@ class Ctx:
             shift = " + ".join(later) if later else "0"
             if part.const == 0:
                 continue
-            t = part.code if _fits(part) else f"zext({part.code}, {part.width})"
+            t = part.code if _fits(part) else _zx(part.code, part.width)
             terms.append(t if shift == "0" else f"({t} << ({shift}))")
         return E("(" + " | ".join(terms or ["0"]) + ")", total, uns=uns)
 
@@ -749,7 +754,7 @@ class Ctx:
                     raise RtlError(f"{'符号' if fn == 'sext' else '零'}扩展的 {_short(x.code)} 看不出原来是几位，写成取位形式会更清楚，比如 x_{{15..0}}")
             if fn == "sext":
                 return E(f"sext({x.code}, {w})", 32)
-            return E(f"zext({x.code}, {w})", 32, uns=True)
+            return E(_zx(x.code, w), 32, uns=True)
         if fn == "signed":
             return E(f"signed({args[0].code}, {args[0].width if isinstance(args[0].width, int) else 32})", args[0].width, sig=True)
         if fn == "unsigned":
@@ -841,7 +846,7 @@ class Ctx:
         if mode == "unsigned":
             wa = a.width if isinstance(a.width, int) else 32
             wb = b.width if isinstance(b.width, int) else 32
-            return E(f"(zext({a.code}, {wa}) {'//' if op == '/' else '%'} zext({b.code}, {wb}))", wa)
+            return E(f"({_zx(a.code, wa)} {'//' if op == '/' else '%'} {_zx(b.code, wb)})", wa)
         self.helpers.add("tdiv")
         wa = a.width if isinstance(a.width, int) else 32
         wb = b.width if isinstance(b.width, int) else 32
@@ -1196,10 +1201,10 @@ def _assign(ctx, left, right, line):
         return [f"cpu.jump(u32({val.code}))"]
     if low in ("hi", "lo"):
         ctx.writes_hilo = ctx.uses_hilo = True
-        return [f"{low} = zext({val.code}, 32)"]
+        return [f"{low} = u32({val.code})"]
     if low in ("hi||lo", "(hi,lo)", "{hi,lo}"):
         ctx.writes_hilo = ctx.uses_hilo = True
-        return [f"_t = {val.code}", "hi = zext(_t >> 32, 32)", "lo = zext(_t, 32)"]
+        return [f"_t = {val.code}", "hi = u32(_t >> 32)", "lo = u32(_t)"]
     m = re.match(r"^(\w+)\s*\[(.+)\]\s*(?:_\s*\{(.+?)\}|\[(.+?)\]|_(\S+))?$", l)
     if m and m.group(1).lower() in ARRAYS:
         arr = ARRAYS[m.group(1).lower()]
@@ -1215,7 +1220,7 @@ def _assign(ctx, left, right, line):
                 return [f"_old = R[{idx.code}]", f"_m = ((1 << (({hi}) - ({lo}) + 1)) - 1) << ({lo})",
                         f"cpu.set_reg({idx.code}, (_old & ~_m) | (({val.code}) << ({lo}) & _m))"]
             if sh:
-                return [f"{sh} = zext({val.code}, 32)", f"w{sh} = True"]
+                return [f"{sh} = u32({val.code})", f"w{sh} = True"]
             return [f"cpu.set_reg({idx.code}, {val.code})"]
         # 内存
         aligned = ctx.is_aligned(idx)

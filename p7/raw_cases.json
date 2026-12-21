@@ -8784,5 +8784,413 @@
     "instructions": 121,
     "exceptions": 1,
     "sha256_code": "a571057a940231acd250c1e294b37433606853e78ff51253689f77b8b92d9111"
+  },
+  {
+    "id": "Q14-01",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "复位后不保护：照常写寄存器，mfc0 读回 0",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c8",
+    "directory": "tests/01_课上考试P7/Q14/Q14-01",
+    "oracle_mode": "exact",
+    "instructions": 115,
+    "exceptions": 0,
+    "sha256_code": "5bb5d54f1e88ab370b214662f8b5012ecfb4205ff20929cb1666712d0fd3cef9"
+  },
+  {
+    "id": "Q14-02",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "R 型运算写受保护的 $5：ExcCode 13，$5 不变",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c8",
+    "directory": "tests/01_课上考试P7/Q14/Q14-02",
+    "oracle_mode": "exact",
+    "instructions": 122,
+    "exceptions": 1,
+    "sha256_code": "288a44395fbba4a287956d72063542e47bd00326d82083ccd954f9b8ff70deb9"
+  },
+  {
+    "id": "Q14-03",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "addi 写受保护的 rt",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b0",
+    "directory": "tests/01_课上考试P7/Q14/Q14-03",
+    "oracle_mode": "exact",
+    "instructions": 116,
+    "exceptions": 1,
+    "sha256_code": "d6070913b2b90ca4cd8762c6f0539d23f8735e4b71b15b2a4953bced85ca435d"
+  },
+  {
+    "id": "Q14-04",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "lui 写受保护寄存器",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031a0",
+    "directory": "tests/01_课上考试P7/Q14/Q14-04",
+    "oracle_mode": "exact",
+    "instructions": 112,
+    "exceptions": 1,
+    "sha256_code": "3a4025589d7048bc71246e979d5979f1a821836381b6e32a0cf1410880535f98"
+  },
+  {
+    "id": "Q14-05",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "lw 写受保护寄存器：不写入，内存不受影响",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031bc",
+    "directory": "tests/01_课上考试P7/Q14/Q14-05",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "65c0738ebdbc6a0dfe1bfd7ec2f9791afacc5c0639a740f03b55f9f1d544096a"
+  },
+  {
+    "id": "Q14-06",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "lb 写受保护寄存器（在成立分支的延迟槽里）",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031bc",
+    "directory": "tests/01_课上考试P7/Q14/Q14-06",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "45e44691572f40135e1d2b58aa150e5c90fbb723e9f894262596b7457e26d463"
+  },
+  {
+    "id": "Q14-07",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "mfhi 写受保护寄存器；HI 不变，换个寄存器能读出",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031bc",
+    "directory": "tests/01_课上考试P7/Q14/Q14-07",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "2a0eb753208cbd1eef356feecf68239ce323f21efe82923961cad7010fbc04de"
+  },
+  {
+    "id": "Q14-08",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "mflo 写受保护寄存器",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031dc",
+    "directory": "tests/01_课上考试P7/Q14/Q14-08",
+    "oracle_mode": "exact",
+    "instructions": 127,
+    "exceptions": 1,
+    "sha256_code": "f1ea51d74d5b3c5fb11e9d43445c6c83cc610fdcf229567ed9b7537b72dda5c4"
+  },
+  {
+    "id": "Q14-09",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "mfc0 写受保护寄存器；换个寄存器读回保护位",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031d0",
+    "directory": "tests/01_课上考试P7/Q14/Q14-09",
+    "oracle_mode": "exact",
+    "instructions": 124,
+    "exceptions": 1,
+    "sha256_code": "7a3cddc5d0b325ea1b95a40371f68969bee6e721995f01a2a75ff562215c4b03"
+  },
+  {
+    "id": "Q14-10",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "jal 要写受保护的 $31：报 13，不链接也不跳转",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031bc",
+    "directory": "tests/01_课上考试P7/Q14/Q14-10",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "a1c1e2c8096a3b81fba77c06b8c63ed0409e69fd26bfd02a9db835e40c0df1cd"
+  },
+  {
+    "id": "Q14-11",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "第 0 位写入 1：读回 0，写 $0 不报异常",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031dc",
+    "directory": "tests/01_课上考试P7/Q14/Q14-11",
+    "oracle_mode": "exact",
+    "instructions": 120,
+    "exceptions": 0,
+    "sha256_code": "6e14a376fc5217aab60954652257b9d62441e44f8c236f3a290a83030698d4b1"
+  },
+  {
+    "id": "Q14-12",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "$1~$15、$28、$31 全部保护：写 $0、sw、分支、乘除、写 HI/LO 都不受影响",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031e8",
+    "directory": "tests/01_课上考试P7/Q14/Q14-12",
+    "oracle_mode": "exact",
+    "instructions": 123,
+    "exceptions": 0,
+    "sha256_code": "ef315443405755835af5a212ef1039f41a84aa9d70c8853e7d637d9597398039"
+  },
+  {
+    "id": "Q14-13",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "只保护 $5：$4、$6 照常写，$5 报错",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c4",
+    "directory": "tests/01_课上考试P7/Q14/Q14-13",
+    "oracle_mode": "exact",
+    "instructions": 121,
+    "exceptions": 1,
+    "sha256_code": "e367efe6a40869476e014a17c8170462ffd6041d49abac9a5b13a20d103d8925"
+  },
+  {
+    "id": "Q14-14",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "add 溢出且目标受保护：先报原有的 Ov(12)",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031d4",
+    "directory": "tests/01_课上考试P7/Q14/Q14-14",
+    "oracle_mode": "exact",
+    "instructions": 125,
+    "exceptions": 1,
+    "sha256_code": "86daa684d3ee52c6eecd1b444bd893326d15e997154cb60f01f69761047020e2"
+  },
+  {
+    "id": "Q14-15",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "lw 未对齐且目标受保护：先报原有的 AdEL(4)",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031ac",
+    "directory": "tests/01_课上考试P7/Q14/Q14-15",
+    "oracle_mode": "exact",
+    "instructions": 115,
+    "exceptions": 1,
+    "sha256_code": "b2bfe45ec5affd302a0a95f24c77f2add2daf036da79bea94027e22c16b2ad15"
+  },
+  {
+    "id": "Q14-16",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "load 地址越界且目标受保护：先报原有的 AdEL(4)",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031bc",
+    "directory": "tests/01_课上考试P7/Q14/Q14-16",
+    "oracle_mode": "exact",
+    "instructions": 119,
+    "exceptions": 1,
+    "sha256_code": "a40120a0149aba0c392df5441df025d7e029042bd0939faf43b1a1e493f72bfa"
+  },
+  {
+    "id": "Q14-17",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "未知指令（rd 字段指向受保护寄存器）：报原有的 RI(10)",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c4",
+    "directory": "tests/01_课上考试P7/Q14/Q14-17",
+    "oracle_mode": "exact",
+    "instructions": 121,
+    "exceptions": 1,
+    "sha256_code": "5f0db95c89026c4de843dd7181fde5eda30aa4b4049cc6e8b61bee844c768edc"
+  },
+  {
+    "id": "Q14-18",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "mtc0 刚设好保护位，紧跟着写该寄存器（CP0 冒险）",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031d4",
+    "directory": "tests/01_课上考试P7/Q14/Q14-18",
+    "oracle_mode": "exact",
+    "instructions": 125,
+    "exceptions": 1,
+    "sha256_code": "2a62775d6a039f16af7a683286aa872d7040d34b1ec221c9dddaa3ff9e8ca675"
+  },
+  {
+    "id": "Q14-19",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "解除保护后可以再写",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031bc",
+    "directory": "tests/01_课上考试P7/Q14/Q14-19",
+    "oracle_mode": "exact",
+    "instructions": 112,
+    "exceptions": 0,
+    "sha256_code": "0d060b8a123697214edbd3652f3ba14c7b23a5a2902d97fec2a87caf5a2af9e2"
+  },
+  {
+    "id": "Q14-20",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "中断与受保护的写在同一条指令：先响应中断，返回后报 13",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c8",
+    "directory": "tests/01_课上考试P7/Q14/Q14-20",
+    "oracle_mode": "exact",
+    "instructions": 135,
+    "exceptions": 2,
+    "sha256_code": "1224aceeab4831b7c4e13ec6640d6b68d8eeb240ea1524f73cdc5509de21b632"
+  },
+  {
+    "id": "Q14-21",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "受保护的写在不成立分支的延迟槽里",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031b8",
+    "directory": "tests/01_课上考试P7/Q14/Q14-21",
+    "oracle_mode": "exact",
+    "instructions": 118,
+    "exceptions": 1,
+    "sha256_code": "4b14699ed7e0af5d12d50c8ea90cdb5cfd04e3c117c5c0196793f19f7512b0bd"
+  },
+  {
+    "id": "Q14-22",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "保护位 0xa5a：$1~$12 逐个写一次",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "00003330",
+    "directory": "tests/01_课上考试P7/Q14/Q14-22",
+    "oracle_mode": "exact",
+    "instructions": 247,
+    "exceptions": 6,
+    "sha256_code": "fcdbf176887db3d48747c704184b256e832e908386d8e35d20f1b0e80f8f7237"
+  },
+  {
+    "id": "Q14-23",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "lw 后紧跟写受保护寄存器（load-use 暂停中被拦下）",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "000031c4",
+    "directory": "tests/01_课上考试P7/Q14/Q14-23",
+    "oracle_mode": "exact",
+    "instructions": 121,
+    "exceptions": 1,
+    "sha256_code": "6169e6deeb553b0dea113fcdeebb333835bf5705e8ca98956ed07a9aa1f99c19"
+  },
+  {
+    "id": "Q14-24",
+    "problem": "Q14",
+    "chapter": "01_课上考试P7",
+    "title": "保护 $1、$15、$28：逐个被拦下，mfc0 读回 0x10008002",
+    "tags": [
+      "reg_write_protect",
+      "独立复位",
+      "混合前序指令"
+    ],
+    "finish_pc": "00003208",
+    "directory": "tests/01_课上考试P7/Q14/Q14-24",
+    "oracle_mode": "exact",
+    "instructions": 152,
+    "exceptions": 3,
+    "sha256_code": "03d6431c25a606a9f6ab30e17ed61326e4cba91d9eaffc02bf4554d9ceb18404"
   }
 ]
